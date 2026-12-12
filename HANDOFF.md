@@ -136,6 +136,14 @@ adb shell pm install --user 0 -r /data/local/tmp/x.apk
 
 **不要用 `adb install`** —— 它会分发到所有 running user，三星的 `User 96`（DUAL_APP）会多出一个副本身份/图标。
 
+### adb 连接的两个坑
+
+这台机器的 shell 每次调用都会重启 adb server，所以：
+
+1. **`adb devices` 可能是空的** —— 先 `adb mdns services` 触发发现，或者直接 `adb connect <ip:port>`；端口每次开关无线调试都会变，但 mDNS 名字（`adb-R5GYB2F6Y4L-yT3FpD`）不变
+2. **只有一台设备时 `Where-Object` 返回字符串不是数组**，`$hit[0]` 取到的是首字母 → `device 'a' not found`。写成 `@($hit)[0]` 强制数组
+3. 发现不到设备时先让用户确认「设置 → 开发者选项 → 无线调试」开着，别急着改代码
+
 ---
 
 ## 已知限制（不要浪费时间重试）
