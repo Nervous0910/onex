@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.8.0` / versionCode `26` |
+| 当前版本 | `0.9.0` / versionCode `28` |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -138,6 +138,20 @@ python _sim_rules.py "标题" "正文"          # 自己造一条
 ```
 
 它是 Kotlin 里 `Scene.matches` / `shortFrom` 的逐行对照实现——**改一边记得改另一边**，否则模拟骗你。
+
+### 命中统计（0.9.0 起）
+
+每个场景在界面上多一行「近 24 小时命中 N 次 / 还没命中」。它用来回答一个只有数据能回答的问题：**这五个场景里哪几个其实从来没命中过，可以删掉。**
+
+- 只有「真的上岛了」才算一次命中；被手动开关拦掉的 App 命中了场景也不计
+- 存储是 `files/../shared_prefs/onex_scene_stats.xml`，每个场景一行字符串
+  `base|b0,b1,…,b23`：`b*` 是**按 `小时 % 24` 索引的环形缓冲**，不是顺序排列
+- 「近 24 小时」是**真的 24 小时**（窗口 `now-23 .. now`），不是「今天 0 点以来」；
+  读之前先 `gc()` 把出窗口的格子清零，所以不需要额外存时间戳
+- 「清空记录与统计」会把通知样本和统计一起清掉
+- **`_sim_stats.py` 是这套算法的镜像 + 9 条边界断言**，`python _sim_stats.py` 应 9/9。
+  写这个的时候我把「正好 24 小时前算不算」这类边界**猜反了 3 条**，是测试纠正了我 ——
+  所以它是有鉴别力的，不是照着实现抄答案。
 
 **用户侧的规则闭环**（已验证可用）：
 
@@ -297,21 +311,23 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | **但超时是真的会清掉它**（2026-12-13 实测） | 上面那条「撤不掉」指的是**主动取消**。测试用 7 分钟超时转了一条品红胶囊，7 分钟后 `dumpsys` 里 `channel=nowbar_bridge_forward` 和那个颜色都归零了 —— 所以 `setTimeoutAfter` 是可靠兜底，也是清理测试残留的正道 |
 | 超时时长 | 场景能各自指定 `timeoutMinutes`；**没有场景命中时**仍是写死的 `TIMEOUT_MS`（30 分钟），还没做成全局字段 |
 | 配色 / 点击目标 | 场景已支持（`color`、`click`/`url`）；没场景命中时沿用源通知的颜色与原点击意图 |
-| 应用图标 | 还是系统默认的绿色机器人，设计稿在 `design/icons/` |
+| 进度样式 | 默认还是普通 `setProgress`。Android 16 的 `Notification.ProgressStyle` 做成了 `rules.json` 的 `"progressStyle"` 开关，**默认关、且未在真机验过**。关的理由是查 AOSP 源码确认的三条：它是 `@FlaggedApi(FLAG_API_RICH_ONGOING)`；没有 `setProgressMax`，进度固定按 0–100 算（`DEFAULT_PROGRESS_MAX = 100`），所以要自己折算百分比；官方注释写明设了它会**覆盖** `Builder.setProgress`。也就是「要么完全对、要么连进度都没有」 |
+| 应用图标 | 还是系统默认的绿色机器人，设计稿在 `design/icons/`（用户 2026-12-13 说先搁置） |
 
 ---
 
 ## 待办（按价值排序）
 
-1. **`setStyle` 继承**（BigText / Metric）——「像原生」的最后一块拼图。现在转发出去的是
-   `setContentText(源 EXTRA_TEXT)`，源通知若用 `BigTextStyle`，长正文只在 `EXTRA_BIG_TEXT` 里，
-   胶囊拿到的是被截断的那一句。
-2. **每场景命中统计** —— 场景已经能配了，但还不知道哪个真有用。做法：`BridgeListener` 在
-   `rememberDecision` 那里顺手给命中的场景 id 记一次数（按天分桶放 prefs 或 jsonl），界面在场景行
-   右边显示「近 24 小时 N 次」。有了它才能拿数据砍掉没用的场景。
-3. **应用图标**（用户打算用豆包生成，需求：方形满幅、含小写 `onex` 字样、One UI 紫渐变；
-   接进 `design/icons/` 并改 manifest 大约 20 分钟）
-4. 超时时长外置成 rules 的全局字段（现在只有场景能覆盖）
+1. **验 `progressStyle` 这条路**（0.9.0 已实现、默认关、**没在真机验过**）
+   打开 `rules.json` 的 `"progressStyle": true`，让一条带进度的通知（下载/安装）上岛，
+   看进度条是否正常。不行就保持关 —— 关着完全不影响别的功能。
+2. **拿统计砍场景**：等「近 24 小时命中」攒几天数据，把一直是 0 的场景删掉。
+   这是唯一能让场景表由数据而不是直觉决定的手段。
+3. **仍未真机验证过的分支**（都能配、逻辑上过但没实测）：
+   场景 `click` 设成 `app` / `url`、`categories` 匹配（通话/导航真实通知）、
+   `progress` 匹配（真实下载通知）。
+4. 超时时长外置成 rules 的全局字段（现在只有场景能各自覆盖，没场景时还是 30 分钟）
+5. **应用图标** —— 用户 2026-12-13 明确说「先搁置，不重要」。
 
 ---
 
