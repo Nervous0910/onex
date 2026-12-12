@@ -32,12 +32,13 @@ data class AppRow(
     val allowed: Boolean
 )
 
-/** 场景在界面上的一行：名字 + 它在看什么 + 开关 */
+/** 场景在界面上的一行：名字 + 它在看什么 + 开关 + 近 24 小时命中次数 */
 data class SceneRow(
     val id: String,
     val name: String,
     val on: Boolean,
-    val hint: String
+    val hint: String,
+    val count24h: Int
 )
 
 data class UiState(
@@ -112,7 +113,8 @@ object MainStore {
                 id = s.id,
                 name = s.name,
                 on = RuleEngine.sceneEnabled(prefs, s),
-                hint = s.hint()
+                hint = s.hint(),
+                count24h = SceneStats.count24h(app, s.id)
             )
         }
 
@@ -179,6 +181,8 @@ object MainStore {
 
     fun clearLog(ctx: Context) {
         runCatching { BridgeListener.logFileOf(ctx).delete() }
+        // 命中统计和通知样本是两回事，但都是「记录」，一起清掉才符合按钮的名字
+        SceneStats.clear(ctx)
         refresh(ctx)
     }
 

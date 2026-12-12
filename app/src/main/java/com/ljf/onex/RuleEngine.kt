@@ -114,7 +114,8 @@ object RuleEngine {
         val skipKeywords: List<String>,
         val valuePatterns: List<Regex>,
         val shortTextPatterns: List<Regex>,
-        val scenes: List<Scene>
+        val scenes: List<Scene>,
+        val progressStyle: Boolean
     )
 
     /**
@@ -135,6 +136,9 @@ object RuleEngine {
 
     /** 当前生效的场景（顺序即优先级：写在前面先匹配） */
     fun scenes(): List<Scene> = rules?.scenes.orEmpty()
+
+    /** 进度条要不要改用实时窗自己的 ProgressStyle（默认关，见 BridgeListener 的注释） */
+    fun progressStyleEnabled(): Boolean = rules?.progressStyle == true
 
     @Volatile
     private var rules: Rules? = null
@@ -206,7 +210,8 @@ object RuleEngine {
             shortTextPatterns = root.stringList("shortTextPatterns").mapNotNull {
                 runCatching { Regex(it) }.getOrNull()
             },
-            scenes = parseScenes(root)
+            scenes = parseScenes(root),
+            progressStyle = root.optBoolean("progressStyle", false)
         )
     }
 

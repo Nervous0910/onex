@@ -175,7 +175,7 @@ fun MainScreen(
             }
             Spacer(Modifier.height(6.dp))
             OutlinedButton(onClick = onClearLog, modifier = Modifier.fillMaxWidth()) {
-                Text("清空记录", style = MaterialTheme.typography.labelLarge)
+                Text("清空记录与统计", style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -202,7 +202,7 @@ private fun SectionHeader(title: String, trailing: String) {
     Spacer(Modifier.height(6.dp))
 }
 
-/** 场景那一行：名字 + 它到底在看什么 + 开关 */
+/** 场景那一行：名字 + 它到底在看什么 + 近 24 小时命中几次 + 开关 */
 @Composable
 private fun SceneRowItem(row: SceneRow, onToggle: () -> Unit) {
     Row(
@@ -217,6 +217,19 @@ private fun SceneRowItem(row: SceneRow, onToggle: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (row.count24h > 0) {
+                    "近 24 小时命中 " + row.count24h + " 次"
+                } else {
+                    "近 24 小时还没命中"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (row.count24h > 0) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outline
+                }
             )
         }
         Switch(checked = row.on, onCheckedChange = { onToggle() })

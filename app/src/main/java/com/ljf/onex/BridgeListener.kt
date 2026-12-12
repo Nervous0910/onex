@@ -94,7 +94,11 @@ class BridgeListener : NotificationListenerService() {
             }
         }
         rememberDecision(prefs, pkg, title, decision)
-        if (decision.forward) forward(sbnObj, pkg, title, text, scene)
+        if (decision.forward) {
+            // 只有「真的上岛了」才算一次场景命中：手动关掉的 App 就算命中场景也没意义
+            if (scene != null) SceneStats.bump(this, scene.id)
+            forward(sbnObj, pkg, title, text, scene)
+        }
     }
 
     /**
@@ -330,6 +334,17 @@ class BridgeListener : NotificationListenerService() {
         val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val cur = e.getInt(Notification.EXTRA_PROGRESS, 0)
         if (max > 0) builder.setProgress(max, cur.coerceIn(0, max), false)
+        val styledByProgress = if (max > 0) applyProgressStyle(builder, max, cur) else false
+
+        // 源通知用 BigTextStyle 时，长的正文在 EXTRA_BIG_TEXT 里，EXTRA_TEXT 只是被截断的那一句。
+        // 不继承它，胶囊上的正文永远比源通知短一截 —— 这是「像原生」最后一块拼图。
+        // 一个通知只能有一种 style，所以进度走了 ProgressStyle 时就不再套 BigText。
+        if (!styledByProgress) {
+            val bigText = e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+            if (bigText.isNotEmpty() && bigText != contentText) {
+                builder.setStyle(Notification.BigTextStyle().bigText(bigText))
+            }
+        }
 
         n.actions?.firstOrNull()?.let { a ->
             runCatching {
@@ -369,6 +384,29 @@ class BridgeListener : NotificationListenerService() {
     private fun shortPatternsFor(scene: RuleEngine.Scene?): List<Regex> {
         val own = scene?.shortTextPatterns.orEmpty()
         return if (own.isNotEmpty()) own else RuleEngine.shortPatterns()
+    }
+
+    /**
+     * 可选：用实时窗自己的进度样式（ProgressStyle）来画进度条。默认**关**，由
+     * rules.json 的 `"progressStyle": true` 打开。
+     *
+     * 为什么默认关（这几个原因是查 AOSP 源码确认的，不是保守）：
+     *   · 它是 `@FlaggedApi(FLAG_API_RICH_ONGOING)`，设备上开关未必启用；
+     *   · 它**没有 setProgressMax**，进度固定按 0–100 计量（mProgressSegments 为空时
+     *     `DEFAULT_PROGRESS_MAX = 100`），所以必须自己把 max 折算成百分比；
+     *   · 官方注释写明：一旦设了这个 style，`Builder.setProgress` 设的值**会被覆盖**。
+     *
+     * 也就是说它是「要么完全对、要么连进度都没有」的选项，不该拿现在唯一正常工作的
+     * 进度条去赌。等愿意在真机上验一次再打开。
+     */
+    private fun applyProgressStyle(builder: Notification.Builder, max: Int, cur: Int): Boolean {
+        if (!RuleEngine.progressStyleEnabled()) return false
+        if (Build.VERSION.SDK_INT < 36) return false
+        return runCatching {
+            val scaled = ((cur.toLong() * 100L) / max.coerceAtLeast(1).toLong()).toInt().coerceIn(0, 100)
+            builder.setStyle(Notification.ProgressStyle().setProgress(scaled))
+            true
+        }.getOrDefault(false)
     }
 
     /**
