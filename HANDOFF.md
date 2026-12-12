@@ -151,9 +151,12 @@ python _sim_rules.py "标题" "正文"          # 自己造一条
 
 ```powershell
 adb push 新的.json /sdcard/Download/nowbar-rules.json
-adb shell am force-stop com.ljf.onex
-adb shell am start com.ljf.onex/.MainActivity     # 触发 onResume 重读
+adb shell am start com.ljf.onex/.MainActivity     # 触发 onResume 重读绑定文件
 ```
+
+⚠️ **不要加 `am force-stop`**：它会把通知监听器一起解绑，而重新打开界面**不会**把它绑回来，「之后再也收不到通知」看着像 App 坏了。确实需要重启进程时，重启完补一句重新授权（见下「监听器被解绑」）。
+
+热加载本身是按 `files/rules.json` 的 mtime 判断的，所以写文件之后再触发任何一条通知就生效，连界面都不用开。
 
 ---
 
@@ -177,7 +180,7 @@ AGP 9.5.3 · Gradle 9.9.3 · JDK 21 · compileSdk 37 + compileSdkMinor 1 · Comp
 - 能用的下载姿势：**DSH 自带的 python + 显式 `ProxyHandler`**（它是 OpenSSL，不经 schannel），见下。
 - 每个 `pwsh` 调用都是新进程：`cd` 不保留（要写 `workdir`）；`git` 的输出**别接 `| Select-Object`**，沙箱里会报 `sh.exe: couldn't create signal pipe, Win32 error 5`，改成 `> 文件` 再读；`git commit -m` 传中文也可能被吞，用 `git commit -F <UTF-8 无 BOM 的消息文件>`。
 
-### 三个必须知道的 CI 坑
+### 四个必须知道的 CI 坑
 
 1. **插件解析偶发失败**（`org.jetbrains.kotlin.plugin.compose ... not found`）——同一版本四次里成一次，Maven Central 一直有货。已在 `settings.gradle.kts` 挂了阿里云两个镜像源，但**再遇到直接 rerun，别查代码**。
 2. **`gh run download`（artifact 线路）又慢又脆**——`unexpected EOF`，几 KB/s。**但是 release 资产是另一条线路，实测 ≈866 KB/s**，12.8 MB 的 APK **约 15 秒**下完（2026-12-13 实测，旧文档里「5–13 KB/s，十几分钟」说的是 artifact，别把它当成 release 的速度）。所以迭代成本 = CI 几分钟 + 下载 15 秒，放心多推几轮。用这个下，绕开 curl 的 schannel 问题：
@@ -188,7 +191,14 @@ AGP 9.5.3 · Gradle 9.9.3 · JDK 21 · compileSdk 37 + compileSdkMinor 1 · Comp
    ```
 
    `_dl_resume.py`（仓库里）是带断点续传的版本，用法 `python _dl_resume.py <url> <dest> [size]`。
-3. **看 CI 结果也要走 python**（同一个原因：curl 走代理的 HTTPS 不通）：`https://api.github.com/repos/Nervous0910/onex/actions/runs` 配 `ProxyHandler`，按 `head_sha` 找自己的 run，`status=completed` 后看 `conclusion` 和每个 step。仓库是 public，不填 token 也能查（有速率限制）。`_ci_poll.py`（仓库里）就是这个轮询器。
+3. **看 CI 结果也要走 python**（同一个原因：curl 走代理的 HTTPS 不通）：`https://api.github.com/repos/Nervous0910/onex/actions/runs` 配 `ProxyHandler`，按 `head_sha` 找自己的 run，`status=completed` 后看 `conclusion` 和每个 step。仓库是 public，不填 token 也能查运行状态。
+   - `_ci_poll.py`（设 `$env:SHA` + 可选 `$env:GH_TOKEN`）等一次构建出结果，逐 step 打状态。
+   - `_ci_log.py <run_id>` 拉失败 job 的日志，只打有信息量的行。**这一步要 token**，而且日志接口会 302 到签名地址，跟过去的 `Authorization` 头会让签名 URL 返回 403 —— 所以脚本里用了一个「重定向时不带 Authorization」的 opener，别删。
+   - `_ci_rerun.py <run_id>` 重跑失败 job 并等到结束（`rerun-failed-jobs`，要 token）。
+   - `_make_test_rules.py` 生成真机注入用的测试规则（去掉 shell/Karing 跳过项、插一个只命中 Karing 的品红场景）。
+   这几个脚本都以 `_` 开头，被 `.gitignore` 挡着，是 `git add -f` 强推进来的。
+4. **插件解析偶发失败真的会来**（2026-12-13 又中了一次：`Plugin [id: 'org.jetbrains.kotlin.plugin.compose' …] was not found`，`BUILD FAILED in 15s`，搜过的仓库只有 Google / MavenRepo）。**直接 rerun，别查代码**。判定看日志里有没有 `UnknownPluginException` + 上面的 `* Where: build.gradle.kts line: 1` —— 只要看到这两个，就是这条 flake，不是你的改动。
+   文档/规则类提交不想触发打包的话，workflow 里已经挂了 `paths-ignore`（`**.md` / `design/**` / `_*.py`）。
 
 ---
 
@@ -210,28 +220,81 @@ adb shell pm install --user 0 -r /data/local/tmp/x.apk
 3. **只有一台设备时 `Where-Object` 返回字符串不是数组**，`$hit[0]` 取到的是首字母。写成 `@($hit)[0]` 强制数组。
 4. 端口每次开关无线调试都会变，但 mDNS 名字不变。发现不到设备时先让用户确认「设置 → 开发者选项 → 无线调试」开着，别急着改代码。
 
-一个能直接用的轮询取设备配方（每次调用都自带，因为 server 会重启）：
+一个能直接用的轮询取设备配方（每次调用都自带，因为 server 会重启）。**关键是要在循环里反复 poke `adb mdns services`**——只 `start-server` 然后等，十次有三次等不到：
 
 ```powershell
 $adb='D:\Android\platform-tools\adb.exe'
 & $adb start-server | Out-Null
 $serial=$null
-for ($i=0; $i -lt 12; $i++) {
+for ($i=0; $i -lt 90; $i++) {
+  & $adb mdns services 2>&1 | Out-Null   # 这一句是触发发现的关键，别省
+  Start-Sleep -Milliseconds 1000
   $lines = @(& $adb devices 2>&1 | Where-Object { $_ -match '\tdevice$' })
   if ($lines.Count -gt 0) { $serial = ($lines[0] -split "`t")[0]; break }
-  Start-Sleep -Milliseconds 700
 }
 if (-not $serial) { 'NO DEVICE'; exit 1 }
 & $adb -s "$serial" shell getprop ro.build.version.release
 ```
 
+手机进 Doze 后 mDNS 会停一阵，所以等待窗口给到 60–90 秒；别在 15 秒就判「连不上」。
+
 ---
+
+## 在真机上验链路（不用等真实业务，2026-12-13 全套验过）
+
+Debug 版可以 `run-as`，所以能直接读写 App 私有数据 —— 这比看截图可靠得多：
+
+```powershell
+# 1) 最近一次判定（就是界面底部那行字的数据源）
+adb shell run-as com.ljf.onex cat shared_prefs/bridge.xml     # last_result / last_pkg / last_ts
+
+# 2) 监听器活着没：这个文件的 mtime 应该一直在走
+adb shell run-as com.ljf.onex ls -l files/notifications.jsonl
+
+# 3) 我们转发出去那条通知到底带了什么字段
+adb shell "dumpsys notification --noredact > /data/local/tmp/n.txt"
+adb shell "grep -c 'channel=nowbar_bridge_forward' /data/local/tmp/n.txt"
+adb shell "grep -o 'android.shortCriticalText[^,]*' /data/local/tmp/n.txt"
+adb shell "grep -c '0xffff00ff' /data/local/tmp/n.txt"
+```
+
+**注入测试规则**（`run-as` 能读 `/data/local/tmp`，所以不需要 root、也不用 SAF 选文件）：
+
+```powershell
+adb push 测试rules.json /data/local/tmp/t.json
+adb shell 'run-as com.ljf.onex cp files/rules.json files/rules.json.bak'
+adb shell 'run-as com.ljf.onex cp /data/local/tmp/t.json files/rules.json'
+# 测完恢复
+adb shell 'run-as com.ljf.onex cp files/rules.json.bak files/rules.json'
+adb shell 'run-as com.ljf.onex rm files/rules.json.bak'
+```
+
+**触发器别用 `cmd notification post`**：`com.android.shell` 发出的通知**监听器根本收不到**（记录文件里没这条、判定结果也不动），它本来也在 `skipPackages` 里。可靠的是**让 Karing 刷新**——PC 上走代理下一次 release APK 即可，它的传输数字一变就重发通知：
+
+```powershell
+& $py -c "import urllib.request as u;op=u.build_opener(u.ProxyHandler({'https':'http://127.0.0.1:3067'}));print(len(op.open('https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk').read()))"
+```
+
+实测那一轮拿到 `last_result = 转发 · 场景：测试场景`，`dumpsys` 里我们的记录是
+`flags=ONGOING_EVENT|PROMOTED_ONGOING`、`color=0xffff00ff`、`android.shortCriticalText=String (85.5)`
+—— 场景的配色、捕获组抽词、超时都真的落地了（这是「测试真的测到了东西」的反证）。
+
+**监听器被解绑**（`am force-stop` 之后）的症状：记录文件 mtime 停住、判定结果永远不变。修：
+
+```powershell
+adb shell 'cmd notification disallow_listener com.ljf.onex/com.ljf.onex.BridgeListener'
+adb shell 'cmd notification allow_listener    com.ljf.onex/com.ljf.onex.BridgeListener'
+adb shell 'settings get secure enabled_notification_listeners'   # 列表里应有我们的组件
+```
+
+**「胶囊撤不掉」又被实测确认一次**：关掉「转发到实时窗」会走 `cancelForwarded()`（先发一条同 id 普通通知顶替、再 cancel），但 `dumpsys` 里 `channel=nowbar_bridge_forward` 那条**仍然在**。所以测试用的转发要么给个短超时，要么接受它几分钟后自己过期。
 
 ## 已知限制（不要浪费时间重试）
 
 | 限制 | 结论 |
 |---|---|
 | **胶囊撤不掉** | 三星把 promoted ongoing 通知交给 SystemUI 的实时窗容器管，`cancel()`、先发同 id 普通通知顶替、`cmd notification`（根本没有 cancel 子命令）**全部无效**，只有卸载重装或重启能清。现有策略：源通知消失时联动取消 + `setTimeoutAfter(30 分钟)` |
+| **但超时是真的会清掉它**（2026-12-13 实测） | 上面那条「撤不掉」指的是**主动取消**。测试用 7 分钟超时转了一条品红胶囊，7 分钟后 `dumpsys` 里 `channel=nowbar_bridge_forward` 和那个颜色都归零了 —— 所以 `setTimeoutAfter` 是可靠兜底，也是清理测试残留的正道 |
 | 超时时长 | 场景能各自指定 `timeoutMinutes`；**没有场景命中时**仍是写死的 `TIMEOUT_MS`（30 分钟），还没做成全局字段 |
 | 配色 / 点击目标 | 场景已支持（`color`、`click`/`url`）；没场景命中时沿用源通知的颜色与原点击意图 |
 | 应用图标 | 还是系统默认的绿色机器人，设计稿在 `design/icons/` |

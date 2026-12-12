@@ -3,6 +3,14 @@ name: Build APK
 on:
   push:
     branches: [main]
+    # 只改文档/设计稿/草稿脚本的提交不必重新打包：
+    # 每个 md 提交都烧一次构建、还会把 release tag 反复删了重建。
+    # 注意这里**不包含** app/**：assets 里的 rules.json 是打进 APK 的内置默认规则，
+    # 改它必须重打包，别加进这个列表。
+    paths-ignore:
+      - '**.md'
+      - 'design/**'
+      - '_*.py'
   workflow_dispatch:
 
 permissions:
