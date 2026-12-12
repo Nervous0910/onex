@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
@@ -63,17 +65,28 @@ class BridgeListener : NotificationListenerService() {
             null
         }
 
-        // 判定顺序：手动开关 → 规则排除 → 白名单强制 → 语义闸 → 放行。
+        // 判定顺序：手动开关 → 规则排除 → 场景 → 白名单强制 → 语义闸 → 放行。
         // 「语义闸」是必要条件而不是补充条件：不在白名单的 App 只要正在下载/导航/通话，
         // 也应该自动上岛。反过来，同一个 App 里的聊天消息进不来。
         RuleEngine.ensureLoaded(this)
+
+        // 场景先算一次：它既决定「要不要上岛」，也决定「上了岛长什么样」
+        // （配色 / 超时 / 胶囊短文本 / 点击去向）。规则排除仍然排在它前面，
+        // 所以你在 rules.json 里显式拉黑的 App 不会被某个场景捞回来。
+        val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
+        val scene = RuleEngine.matchEnabledScene(
+            this, pkg, title, text, n.category, progressMax > 0, ongoing
+        )
+
         val decision = when {
             override == false -> RuleEngine.Decision(false, "手动关闭")
-            override == true -> RuleEngine.Decision(true, "手动开启")
             else -> {
                 val skip = RuleEngine.skipReason(pkg, title, text)
                 when {
                     skip != null -> RuleEngine.Decision(false, skip)
+                    scene != null -> RuleEngine.Decision(true, "场景：" + scene.name)
+                    override == true -> RuleEngine.Decision(true, "手动开启")
                     RuleEngine.isForceForward(pkg) -> RuleEngine.Decision(true, "白名单强制放行")
                     isPromotable(n, title, text) -> RuleEngine.Decision(true, "自动：进行中或高价值信息")
                     else -> RuleEngine.Decision(false, "不是进行中、也不是高价值信息")
@@ -81,7 +94,7 @@ class BridgeListener : NotificationListenerService() {
             }
         }
         rememberDecision(prefs, pkg, title, decision)
-        if (decision.forward) forward(sbnObj, pkg, title, text)
+        if (decision.forward) forward(sbnObj, pkg, title, text, scene)
     }
 
     /**
@@ -270,7 +283,13 @@ class BridgeListener : NotificationListenerService() {
     }
 
     @Suppress("NewApi")
-    private fun forward(sbn: StatusBarNotification, pkg: String, title: String, text: String) {
+    private fun forward(
+        sbn: StatusBarNotification,
+        pkg: String,
+        title: String,
+        text: String,
+        scene: RuleEngine.Scene?
+    ) {
         val n = sbn.notification ?: return
         val e = n.extras ?: return
         val nm = getSystemService(NotificationManager::class.java) ?: return
@@ -294,16 +313,18 @@ class BridgeListener : NotificationListenerService() {
             .setContentTitle(contentTitle)
             .setContentText(contentText)
             .setOngoing(true)
-            .setShortCriticalText(shortTextOf(e, title, text).toString())
+            .setShortCriticalText(shortTextOf(e, title, text, shortPatternsFor(scene)).toString())
             .setRequestPromotedOngoing(true)
             // 兜底过期：三星上主动撤销不一定生效，别让胶囊永久占着实时窗
-            .setTimeoutAfter(TIMEOUT_MS)
+            .setTimeoutAfter(timeoutMsOf(scene))
 
         // 尽量沿用源通知的语义字段：副标题、时间、颜色、分类、进度、第一个按钮。
         // 原生 App 的实时窗之所以"看着对"，就是因为它把这些字段都填了，而不是只填标题正文。
         e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.takeIf { it.isNotEmpty() }?.let { builder.setSubText(it.toString()) }
         if (n.`when` > 0L) builder.setWhen(n.`when`)
-        if (n.color != 0) builder.setColor(n.color)
+        // 场景配色优先；没指定就沿用源通知的颜色，两者都没有就不设
+        val color = sceneColorOf(scene) ?: n.color.takeIf { it != 0 }
+        if (color != null) builder.setColor(color)
         n.category?.let { builder.setCategory(it) }
 
         val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
@@ -321,13 +342,58 @@ class BridgeListener : NotificationListenerService() {
         val appIcon = iconOf(pkg)
         builder.setSmallIcon(appIcon ?: Icon.createWithResource(this, android.R.drawable.stat_notify_sync))
 
-        // 直接复用原通知的点击意图：点胶囊就跳到那个 App 的具体页面
-        if (n.contentIntent != null) {
-            builder.setContentIntent(n.contentIntent)
+        // 点击去向：场景指定优先（"app" 打开应用首页，"url" 打开某个网页），
+        // 其余情况直接复用原通知的点击意图：点胶囊就跳到那个 App 的具体页面
+        val click = clickIntentOf(scene, pkg) ?: n.contentIntent
+        if (click != null) {
+            builder.setContentIntent(click)
         }
 
         nm.notify(NOTIFY_ID, builder.build())
         lastForwardedPkg = pkg
+    }
+
+    /** 场景配色的十六进制字符串 → 颜色；没写或写错都返回 null（退回源通知的颜色） */
+    private fun sceneColorOf(scene: RuleEngine.Scene?): Int? {
+        val hex = scene?.colorHex ?: return null
+        return runCatching { Color.parseColor(hex) }.getOrNull()
+    }
+
+    /** 场景的超时时长；没写就用默认 30 分钟，夹在 1 分钟到 24 小时之间 */
+    private fun timeoutMsOf(scene: RuleEngine.Scene?): Long {
+        val minutes = (scene?.timeoutMinutes ?: (TIMEOUT_MS / 60000L).toInt()).coerceIn(1, 24 * 60)
+        return minutes * 60_000L
+    }
+
+    /** 场景自己的短文本抽取模式；没写就退回全局的 */
+    private fun shortPatternsFor(scene: RuleEngine.Scene?): List<Regex> {
+        val own = scene?.shortTextPatterns.orEmpty()
+        return if (own.isNotEmpty()) own else RuleEngine.shortPatterns()
+    }
+
+    /**
+     * 场景指定的点击去向。返回 null 表示「不覆盖」，沿用源通知的 contentIntent。
+     * "app" 需要这个包有启动入口；"url" 需要场景里写了 url。
+     */
+    private fun clickIntentOf(scene: RuleEngine.Scene?, pkg: String): PendingIntent? {
+        if (scene == null) return null
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        return when (scene.click) {
+            "app" -> runCatching {
+                val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return null
+                PendingIntent.getActivity(this, 1, launch, flags)
+            }.getOrNull()
+            "url" -> {
+                val raw = scene.url
+                if (raw.isNullOrBlank()) return null
+                runCatching {
+                    val view = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(raw))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    PendingIntent.getActivity(this, 2, view, flags)
+                }.getOrNull()
+            }
+            else -> null
+        }
     }
 
     /**
@@ -339,13 +405,13 @@ class BridgeListener : NotificationListenerService() {
      *
      * key 用字符串而不是常量 —— 这个字段是 API 36.1 才有的，取不到也不该影响编译。
      */
-    private fun shortTextOf(e: Bundle, title: String, text: String): String {
+    private fun shortTextOf(e: Bundle, title: String, text: String, patterns: List<Regex>): String {
         runCatching {
             val raw = e.getCharSequence(KEY_SHORT_CRITICAL_TEXT)
             if (!raw.isNullOrEmpty()) return raw.toString()
         }
-        shortFrom(text)?.let { return it }
-        shortFrom(title)?.let { return it }
+        shortFrom(text, patterns)?.let { return it }
+        shortFrom(title, patterns)?.let { return it }
         return when {
             text.isNotEmpty() && text.length <= 10 -> text
             text.length > 10 -> text.take(10)
@@ -354,13 +420,19 @@ class BridgeListener : NotificationListenerService() {
         }
     }
 
-    /** 从一段文字里抽出最有信息量的短片段；抽不到返回 null。规则由 rules.json 提供 */
-    private fun shortFrom(source: CharSequence): String? {
+    /**
+     * 从一段文字里抽出最有信息量的短片段；抽不到返回 null。规则由 rules.json 提供。
+     * 模式里带捕获组时优先用第 1 组：`验证码[^0-9]{0,6}(\d{4,8})` 想显示的是那串数字，
+     * 不是「验证码 123456」整句 —— 胶囊上就那点地方。
+     */
+    private fun shortFrom(source: CharSequence, patterns: List<Regex>): String? {
         if (source.isEmpty()) return null
         val s = source.toString()
-        for (rule in RuleEngine.shortPatterns()) {
+        for (rule in patterns) {
             val m = rule.find(s) ?: continue
-            val hit = m.value.replace(" ", "").trim()
+            val groups = m.groupValues
+            val picked = if (groups.size > 1 && groups[1].isNotEmpty()) groups[1] else m.value
+            val hit = picked.replace(" ", "").trim()
             if (hit.isNotEmpty() && hit.length <= 12) return hit
         }
         return null

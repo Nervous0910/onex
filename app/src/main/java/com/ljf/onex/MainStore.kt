@@ -32,6 +32,14 @@ data class AppRow(
     val allowed: Boolean
 )
 
+/** 场景在界面上的一行：名字 + 它在看什么 + 开关 */
+data class SceneRow(
+    val id: String,
+    val name: String,
+    val on: Boolean,
+    val hint: String
+)
+
 data class UiState(
     val loaded: Boolean = false,
     val forwardOn: Boolean = false,
@@ -41,6 +49,7 @@ data class UiState(
     val ruleSource: String = "",
     val ruleVersion: Int = 0,
     val lastResult: String = "",
+    val scenes: List<SceneRow> = emptyList(),
     val apps: List<AppRow> = emptyList(),
     val message: String = ""
 )
@@ -98,6 +107,15 @@ object MainStore {
             )
         }
 
+        val sceneRows = RuleEngine.scenes().map { s ->
+            SceneRow(
+                id = s.id,
+                name = s.name,
+                on = RuleEngine.sceneEnabled(prefs, s),
+                hint = s.hint()
+            )
+        }
+
         _state.value = UiState(
             loaded = true,
             forwardOn = forwardOn,
@@ -107,6 +125,7 @@ object MainStore {
             ruleSource = RuleEngine.sourceLabel(),
             ruleVersion = RuleEngine.ruleVersion(),
             lastResult = lastResult,
+            scenes = sceneRows,
             apps = rows,
             message = _state.value.message
         )
@@ -123,6 +142,12 @@ object MainStore {
 
     fun setRecord(ctx: Context, on: Boolean) {
         prefs(ctx).edit().putBoolean(BridgeListener.KEY_RECORD, on).apply()
+        refresh(ctx)
+    }
+
+    /** 开/关一个场景。写进 prefs 后 rules.json 里那个默认值就不再起作用了 */
+    fun setScene(ctx: Context, id: String, on: Boolean) {
+        prefs(ctx).edit().putBoolean(RuleEngine.sceneKey(id), on).apply()
         refresh(ctx)
     }
 

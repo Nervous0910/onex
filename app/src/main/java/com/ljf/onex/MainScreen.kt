@@ -42,6 +42,7 @@ fun MainScreen(
     state: UiState,
     onForwardChanged: (Boolean) -> Unit,
     onRecordChanged: (Boolean) -> Unit,
+    onSceneToggle: (String, Boolean) -> Unit,
     onAppCycle: (String) -> Unit,
     onClearLog: () -> Unit,
     onExportRules: () -> Unit,
@@ -106,25 +107,34 @@ fun MainScreen(
             }
 
             Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "允许上岛的 App",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (state.apps.isEmpty()) "" else "${state.apps.count { it.allowed }} / ${state.apps.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(Modifier.height(6.dp))
 
-            if (state.apps.isEmpty()) {
+            if (state.apps.isEmpty() && state.scenes.isEmpty()) {
                 EmptyHint(state.recordOn)
             } else {
                 LazyColumn(modifier = Modifier.weight(1f)) {
+                    if (state.scenes.isNotEmpty()) {
+                        item(key = "scenes_header") {
+                            SectionHeader(
+                                title = "场景",
+                                trailing = "${state.scenes.count { it.on }} / ${state.scenes.size} 已开"
+                            )
+                        }
+                        items(items = state.scenes, key = { "scene_" + it.id }) { row ->
+                            SceneRowItem(row = row, onToggle = { onSceneToggle(row.id, !row.on) })
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        }
+                    }
+                    item(key = "apps_header") {
+                        if (state.scenes.isNotEmpty()) Spacer(Modifier.height(10.dp))
+                        SectionHeader(
+                            title = "允许上岛的 App",
+                            trailing = if (state.apps.isEmpty()) {
+                                ""
+                            } else {
+                                "${state.apps.count { it.allowed }} / ${state.apps.size}"
+                            }
+                        )
+                    }
                     items(items = state.apps, key = { it.pkg }) { row ->
                         AppRowItem(row = row, onCycle = { onAppCycle(row.pkg) })
                         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -168,6 +178,48 @@ fun MainScreen(
                 Text("清空记录", style = MaterialTheme.typography.labelLarge)
             }
         }
+    }
+}
+
+/** 分区标题：左边名字，右边一句计数（场景 N/M 已开、App N/M 允许） */
+@Composable
+private fun SectionHeader(title: String, trailing: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium
+        )
+        if (trailing.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+}
+
+/** 场景那一行：名字 + 它到底在看什么 + 开关 */
+@Composable
+private fun SceneRowItem(row: SceneRow, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = row.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = row.hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Switch(checked = row.on, onCheckedChange = { onToggle() })
     }
 }
 

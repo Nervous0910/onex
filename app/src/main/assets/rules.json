@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [
     "com.sankuai.meituan",
@@ -73,10 +73,101 @@
     "座位号?\\s*\\d+\\s*[A-Z]?",
     "\\u4e00-\\u9fa5[A-Z][A-Z0-9]{5,6}"
   ],
-  "note3": "shortTextPatterns：胶囊上那行短文本怎么从正文里抽，按顺序取第一个命中。留空则用内置默认（时间 > 距离 > 状态词）。",
+  "note3": "shortTextPatterns：胶囊上那行短文本怎么从正文里抽，按顺序取第一个命中。留空则用内置默认（时间 > 距离 > 状态词）。带括号的规则取第 1 组，不影响旧规则。",
   "shortTextPatterns": [
     "\\d+\\s*小时(?:\\s*\\d+\\s*分)?|\\d+\\s*分钟|\\d+\\s*秒钟?",
     "\\d+(?:\\.\\d+)?\\s*(?:公里|千米|米)",
     "配送中|派送中|送达中|取餐中|制作中|备餐中|通话中|播放中|导航中|行驶中|下载中|安装中|排队中|检票中|候车中|等待中|登机中"
+  ],
+  "note4": "scenes：场景。按顺序匹配，第一个命中的生效，所以把更具体的放前面。每个场景的条件之间是「或」：命中任一条就算它；但如果写了 packages，就只看这些 App。写在 scenes 里的场景在「规则排除」之后、「语义闸」之前生效 —— 你在 skipPackages / skipKeywords 里显式拉黑的东西，场景捞不回来。color 是胶囊配色（#RRGGBB），timeoutMinutes 是自动过期时间，click 是点胶囊去哪（source=源通知原页面 / app=应用首页 / url=下面 url 那个网页）。界面上可以逐场景关掉，关掉的场景既不匹配也不着色。",
+  "scenes": [
+    {
+      "id": "code",
+      "name": "验证码 / 取件码",
+      "on": true,
+      "valuePatterns": [
+        "验证码[^0-9]{0,6}\\d{4,8}",
+        "取件码[^0-9]{0,6}\\d{4,10}",
+        "取餐码[^0-9A-Z]{0,6}[A-Z0-9]{2,8}"
+      ],
+      "shortTextPatterns": [
+        "验证码[^0-9]{0,6}(\\d{4,8})",
+        "取件码[^0-9]{0,6}(\\d{4,10})",
+        "取餐码[^0-9A-Z]{0,6}([A-Z0-9]{2,8})"
+      ],
+      "color": "#9B59B6",
+      "timeoutMinutes": 10,
+      "click": "source"
+    },
+    {
+      "id": "delivery",
+      "name": "外卖 / 快递",
+      "on": true,
+      "keywords": [
+        "骑手",
+        "已接单",
+        "配送中",
+        "派送中",
+        "待取件",
+        "已揽收",
+        "已发货",
+        "取餐中",
+        "制作中",
+        "备餐",
+        "预计送达",
+        "即将送达",
+        "行程中",
+        "司机已接单"
+      ],
+      "shortTextPatterns": [
+        "\\d+\\s*小时(?:\\s*\\d+\\s*分)?|\\d+\\s*分钟",
+        "\\d+(?:\\.\\d+)?\\s*(?:公里|千米|米)",
+        "配送中|派送中|已接单|制作中|备餐中|取餐中|待取件|已揽收"
+      ],
+      "color": "#FF8A00",
+      "timeoutMinutes": 40,
+      "click": "source"
+    },
+    {
+      "id": "call",
+      "name": "通话",
+      "on": true,
+      "categories": ["call"],
+      "shortTextPatterns": [
+        "通话中|来电|正在通话|通话结束",
+        "\\d+\\s*分钟|\\d+\\s*秒"
+      ],
+      "color": "#2ECC71",
+      "timeoutMinutes": 60,
+      "click": "source"
+    },
+    {
+      "id": "nav",
+      "name": "导航",
+      "on": true,
+      "categories": ["navigation"],
+      "shortTextPatterns": [
+        "\\d+(?:\\.\\d+)?\\s*(?:公里|千米|米)",
+        "\\d+\\s*分钟",
+        "导航中|行驶中|步行导航|骑行导航"
+      ],
+      "color": "#3498DB",
+      "timeoutMinutes": 60,
+      "click": "source"
+    },
+    {
+      "id": "download",
+      "name": "下载 / 安装",
+      "on": true,
+      "progress": true,
+      "shortTextPatterns": [
+        "\\d+\\s*%",
+        "\\d+(?:\\.\\d+)?\\s*(?:MB|GB|M|G)",
+        "下载中|安装中|更新中|正在下载"
+      ],
+      "color": "#E67E22",
+      "timeoutMinutes": 30,
+      "click": "source"
+    }
   ]
 }

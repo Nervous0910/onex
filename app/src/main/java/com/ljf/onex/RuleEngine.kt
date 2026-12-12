@@ -1,6 +1,7 @@
 package com.ljf.onex
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -16,6 +17,10 @@ import java.io.File
  *   跳过包名 → 转发包名 → 跳过关键词 → 转发关键词 → 默认不转发
  *
  * 默认不转发是刻意的：实时窗只有一个位置，宁缺勿滥。
+ *
+ * 「场景」（scenes）是这个文件里的第二批数据：一个场景 = 一组匹配条件 + 一套展示方式
+ * （配色 / 超时 / 短文本抽取 / 点击目标）。场景在规则排除之后、语义闸之前生效，
+ * 命中就直接上岛。场景写在 rules.json 里，改它不需要重新发版。
  */
 object RuleEngine {
 
@@ -23,7 +28,66 @@ object RuleEngine {
 
     data class Decision(val forward: Boolean, val reason: String)
 
-    private class Rules(
+    /**
+     * 一个场景。字段全部可选，缺省即「不参与这个条件」。
+     *
+     * 匹配语义（写给以后的自己看）：
+     *   · packages 非空时，它先是「只看这些 App」的过滤条件
+     *   · 其余条件之间是 OR：命中任意一条就算这个场景
+     *   · 一个条件都没写的场景永远不匹配 —— 否则它就是一只吞掉所有通知的黑洞
+     */
+    data class Scene(
+        val id: String,
+        val name: String,
+        val defaultOn: Boolean,
+        val packages: Set<String>,
+        val keywords: List<String>,
+        val categories: Set<String>,
+        val valuePatterns: List<Regex>,
+        val wantsProgress: Boolean,
+        val wantsOngoing: Boolean,
+        val shortTextPatterns: List<Regex>,
+        val colorHex: String?,
+        val timeoutMinutes: Int,
+        val click: String,
+        val url: String?
+    ) {
+
+        fun matches(
+            pkg: String,
+            title: String,
+            text: String,
+            category: String?,
+            hasProgress: Boolean,
+            isOngoing: Boolean
+        ): Boolean {
+            if (packages.isNotEmpty() && pkg !in packages) return false
+            val hay = (title + " " + text).lowercase()
+            if (keywords.any { hay.contains(it.lowercase()) }) return true
+            if (category != null && category.lowercase() in categories) return true
+            if (valuePatterns.any { it.containsMatchIn(title + " " + text) }) return true
+            if (wantsProgress && hasProgress) return true
+            if (wantsOngoing && isOngoing) return true
+            // 只写了 packages、没有别的条件：这一整个 App 的通知都归这个场景
+            return packages.isNotEmpty() &&
+                keywords.isEmpty() && categories.isEmpty() && valuePatterns.isEmpty() &&
+                !wantsProgress && !wantsOngoing
+        }
+
+        /** 界面上那一行小字：这个场景到底在看什么 */
+        fun hint(): String {
+            val parts = ArrayList<String>()
+            if (packages.isNotEmpty()) parts.add(packages.size.toString() + " 个 App")
+            if (keywords.isNotEmpty()) parts.add(keywords.size.toString() + " 个关键词")
+            if (categories.isNotEmpty()) parts.add(categories.joinToString("/"))
+            if (valuePatterns.isNotEmpty()) parts.add(valuePatterns.size.toString() + " 条模式")
+            if (wantsProgress) parts.add("带进度")
+            if (wantsOngoing) parts.add("常驻")
+            return if (parts.isEmpty()) "没有匹配条件，不会生效" else parts.joinToString(" · ")
+        }
+    }
+
+    private data class Rules(
         val version: Int,
         val source: String,
         val forwardPackages: Set<String>,
@@ -31,7 +95,8 @@ object RuleEngine {
         val forwardKeywords: List<String>,
         val skipKeywords: List<String>,
         val valuePatterns: List<Regex>,
-        val shortTextPatterns: List<Regex>
+        val shortTextPatterns: List<Regex>,
+        val scenes: List<Scene>
     )
 
     /**
@@ -49,6 +114,9 @@ object RuleEngine {
         val fromRules = rules?.shortTextPatterns.orEmpty()
         return if (fromRules.isNotEmpty()) fromRules else DEFAULT_SHORT_PATTERNS
     }
+
+    /** 当前生效的场景（顺序即优先级：写在前面先匹配） */
+    fun scenes(): List<Scene> = rules?.scenes.orEmpty()
 
     @Volatile
     private var rules: Rules? = null
@@ -88,9 +156,19 @@ object RuleEngine {
         synchronized(this) {
             if (rules != null && stamp == loadedMtime) return
             val parsed = if (f.exists()) runCatching { parse(f.readText(), "用户规则") }.getOrNull() else null
-            rules = parsed ?: runCatching {
+            val base = parsed ?: runCatching {
                 ctx.assets.open(FILE_NAME).use { parse(it.bufferedReader().readText(), "内置规则") }
             }.getOrNull()
+            // 旧版用户规则文件里没有 scenes 字段：补一份内置场景，
+            // 免得升级后「场景」整块凭空消失（和 valuePatterns 的回落是同一个约定）
+            rules = if (base != null && base.scenes.isEmpty() && parsed != null) {
+                val builtin = runCatching {
+                    ctx.assets.open(FILE_NAME).use { parse(it.bufferedReader().readText(), "内置规则") }
+                }.getOrNull()
+                if (builtin != null) base.copy(scenes = builtin.scenes) else base
+            } else {
+                base
+            }
             loadedMtime = stamp
         }
     }
@@ -109,7 +187,43 @@ object RuleEngine {
             },
             shortTextPatterns = root.stringList("shortTextPatterns").mapNotNull {
                 runCatching { Regex(it) }.getOrNull()
-            }
+            },
+            scenes = parseScenes(root)
+        )
+    }
+
+    private fun parseScenes(root: JSONObject): List<Scene> {
+        val arr: JSONArray = root.optJSONArray("scenes") ?: return emptyList()
+        val out = ArrayList<Scene>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(parseScene(o) ?: continue)
+        }
+        return out
+    }
+
+    private fun parseScene(o: JSONObject): Scene? {
+        val id = o.optString("id").trim()
+        if (id.isEmpty()) return null
+        return Scene(
+            id = id,
+            name = o.optString("name").ifBlank { id },
+            defaultOn = o.optBoolean("on", true),
+            packages = o.stringSet("packages"),
+            keywords = o.stringList("keywords"),
+            categories = o.stringSet("categories").map { it.lowercase() }.toSet(),
+            valuePatterns = o.stringList("valuePatterns").mapNotNull {
+                runCatching { Regex(it) }.getOrNull()
+            },
+            wantsProgress = o.optBoolean("progress", false),
+            wantsOngoing = o.optBoolean("ongoing", false),
+            shortTextPatterns = o.stringList("shortTextPatterns").mapNotNull {
+                runCatching { Regex(it) }.getOrNull()
+            },
+            colorHex = o.optString("color").takeIf { it.isNotBlank() },
+            timeoutMinutes = o.optInt("timeoutMinutes", 30),
+            click = o.optString("click", "source").ifBlank { "source" },
+            url = o.optString("url").takeIf { it.isNotBlank() }
         )
     }
 
@@ -171,6 +285,38 @@ object RuleEngine {
     /** 供界面显示：规则层面会不会拦这个 App */
     fun isAllowedByRules(pkg: String, title: CharSequence, text: CharSequence): Boolean =
         skipReason(pkg, title, text) == null
+
+    /** 场景开关存在 SharedPreferences 里的键；没写这个键就用 rules.json 里的默认值 */
+    fun sceneKey(id: String): String = "scene_" + id
+
+    fun sceneEnabled(prefs: SharedPreferences, scene: Scene): Boolean =
+        if (prefs.contains(sceneKey(scene.id))) {
+            prefs.getBoolean(sceneKey(scene.id), true)
+        } else {
+            scene.defaultOn
+        }
+
+    /**
+     * 找第一个「已开启且命中」的场景；没有就返回 null。
+     * 顺序即优先级：rules.json 里写在前面的先匹配，所以把更具体的场景放前面。
+     */
+    fun matchEnabledScene(
+        ctx: Context,
+        pkg: String,
+        title: String,
+        text: String,
+        category: String?,
+        hasProgress: Boolean,
+        isOngoing: Boolean
+    ): Scene? {
+        val list = rules?.scenes.orEmpty()
+        if (list.isEmpty()) return null
+        val prefs = ctx.applicationContext
+            .getSharedPreferences(BridgeListener.PREFS, Context.MODE_PRIVATE)
+        return list.firstOrNull {
+            sceneEnabled(prefs, it) && it.matches(pkg, title, text, category, hasProgress, isOngoing)
+        }
+    }
 
     /** 规则文件被外部改写后强制重读（导入、或绑定文件内容变了） */
     fun forceReload(ctx: Context) {
