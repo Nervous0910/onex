@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.7.2` / versionCode `25` |
+| 当前版本 | `0.8.0` / versionCode `26` |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -50,20 +50,24 @@ app/src/main/assets/rules.json   内置默认规则
 
 ```
 ① 每 App 手动开关（三态）
-     强制不上岛 → 直接拒绝
-     强制上岛   → 直接放行（跳过后面全部）
+     强制不上岛 → 直接拒绝（①②③④⑤ 全跳过）
      跟随规则   → 继续
 ② 规则排除：命中 skipPackages / skipKeywords → 拒绝
-③ 白名单强制：命中 forwardPackages → 放行（跳过语义闸）
-④ 语义闸（必要条件），满足其一才继续：
+③ 场景（scenes，见下节）：命中第一个「已开启且匹配」的场景
+     → 放行，并用这个场景的配色 / 超时 / 胶囊短文本 / 点击目标
+④ 手动强制上岛 → 放行（吃 ③ 的样式，如果 ③ 命中了）
+⑤ 白名单强制：命中 forwardPackages → 放行（跳过语义闸）
+⑥ 语义闸（必要条件），满足其一才继续：
      · 常驻（FLAG_ONGOING_EVENT）
      · 带进度（EXTRA_PROGRESS_MAX > 0）
      · category ∈ {call, navigation, transport, progress, service, stopwatch}
      · 命中 valuePatterns（验证码/取件码/车牌/检票口…）
-⑤ 其余 → 放行
+⑦ 其余 → 放行
 ```
 
 **为什么是这个顺序**：早先版本把规则放在最前面当必要条件，结果「不在白名单的 App 即使正在下载也不上岛」（Komi Store 踩过）。语义闸必须是**必要条件**而不是附加条件——这样任何 App 的进行中活动都能上岛，而同一个 App 里的聊天消息进不来。
+
+场景**排在规则排除之后**是刻意的：你在 `skipPackages` / `skipKeywords` 里显式拉黑的东西，不该被某个场景捞回来。它排在语义闸之前，是因为「场景」这个词本身就是你手写的语义判断。
 
 ---
 
@@ -73,13 +77,14 @@ app/src/main/assets/rules.json   内置默认规则
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "forwardPackages": [],        // 白名单：跳过语义闸强制放行
   "skipPackages": [],           // 黑名单：永不转发
   "forwardKeywords": [],        // 命中即转发（在语义闸之前不生效，见流程）
   "skipKeywords": [],           // 命中即拒绝
   "valuePatterns": [],          // 正则：命中即视为「高价值单条」，送进语义闸
-  "shortTextPatterns": []       // 正则：胶囊上那行短文本怎么从正文里抽
+  "shortTextPatterns": [],      // 正则：胶囊上那行短文本怎么从正文里抽
+  "scenes": []                  // 场景：匹配条件 + 配色/超时/短文本/点击目标
 }
 ```
 
@@ -88,6 +93,51 @@ app/src/main/assets/rules.json   内置默认规则
 - `valuePatterns` 与 `shortTextPatterns` 为空时**分别**退回代码内置默认，所以旧规则文件不写这两个字段也不会退化
 - `shortTextPatterns` 按顺序取**第一个命中**，抽到的片段（≤12 字符）就是胶囊那行字
 - 改完**不需要重装**：`RuleEngine` 按文件 mtime 热加载
+
+### 场景（scenes）—— 0.8.0 起
+
+一个场景 = **一组匹配条件** + **一套展示方式**。全部写在 `rules.json`，所以调场景参数是「改 json + 重启 App」，**不发版**。
+
+```json
+{
+  "id": "delivery",              // 稳定标识，界面开关按它存
+  "name": "外卖 / 快递",
+  "on": true,                    // 默认开；界面上关过就写进 prefs，这个值不再生效
+  "packages": ["com.sankuai.meituan"],  // 写了就只看这些 App（过滤）；不写就是全 App
+  "keywords": ["配送中", "骑手"],        // 标题/正文命中任一
+  "categories": ["call", "navigation"], // 系统 category，小写
+  "valuePatterns": ["验证码[^0-9]{0,6}\\d{4,8}"],
+  "progress": true,              // 要求带进度条
+  "ongoing": true,               // 要求常驻
+  "shortTextPatterns": ["骑手[^0-9]{0,4}(\\d+)分钟"],  // 带括号取第 1 组
+  "color": "#FF8A00",            // 胶囊配色
+  "timeoutMinutes": 40,          // 自动过期
+  "click": "source",             // source=源通知原页面 / app=应用首页 / url=下面这个地址
+  "url": "https://..."           // 只有 click=url 用得上
+}
+```
+
+**匹配语义（写代码前先读这条）**：
+
+- `packages` 非空 → 它先是**过滤**条件（只看这些 App），其余条件之间是 **OR**（命中任一条就算这个场景）
+- 只写了 `packages`、没写别的 → 这个 App 的**所有**通知都归这个场景
+- 一条条件都没写 → **永远不匹配**（否则它就是个吞掉全部通知的黑洞）
+- 场景**按数组顺序**匹配，第一个命中的生效 → 更具体的场景放前面
+
+内置五个场景（`assets/rules.json`）：`code` 验证码/取件码（紫，10 分钟）、`delivery` 外卖/快递（橙，40 分钟）、`call` 通话（绿，60 分钟）、`nav` 导航（蓝，60 分钟）、`download` 下载/安装（橙红，30 分钟，靠 `progress` 匹配）。
+
+**旧规则文件没有 `scenes` 字段时自动回落内置场景**（和 `valuePatterns` 同一个约定）——所以升级不会把这一块变成空白。
+
+界面「场景」分区可以逐个关掉：关掉的场景既不参与匹配、也不着色，判定就退回 0.7.x 的老路。
+
+**`_sim_rules.py`：不装机验规则。** 改完 json 先在电脑上跑一遍，看每条样例命中哪个场景、胶囊上会显示什么字、什么颜色：
+
+```powershell
+python _sim_rules.py                       # 内置 7 条样例（含一条「聊天应不命中」的反例）
+python _sim_rules.py "标题" "正文"          # 自己造一条
+```
+
+它是 Kotlin 里 `Scene.matches` / `shortFrom` 的逐行对照实现——**改一边记得改另一边**，否则模拟骗你。
 
 **用户侧的规则闭环**（已验证可用）：
 
@@ -119,11 +169,26 @@ AGP 9.5.3 · Gradle 9.9.3 · JDK 21 · compileSdk 37 + compileSdkMinor 1 · Comp
 
 **改版本号只需要动 `app/build.gradle.kts` 的 `versionCode` / `versionName`**，CI 会自动建对应 tag 的 release。
 
-### 两个必须知道的 CI 坑
+### 本机的构建环境（2026-12-13 实测，别再重新发现一遍）
+
+- **本机没有 JDK、没有 Android SDK、没有 gradle wrapper**：`java` 不在 PATH，`ANDROID_HOME` / `ANDROID_SDK_ROOT` 是空的，仓库里也没有 `gradle/wrapper/`（wrapper 是 CI 每次现生成的）。⇒ **本地不可能编译，CI 是唯一裁判**。别花时间找编译器；想验逻辑先跑 `_sim_rules.py`，然后把改动的 Kotlin 人工过一遍语法再推。
+- `gh` 装了（2.106.1）但**没登录**；remote URL 里嵌着一个 PAT，所以 `git push` 直接能用，`gh api` 只需把同一个值喂给 `$env:GH_TOKEN`。⚠️ 那个 token **明文在 `.git/config`**；哪天要换凭据管理，先 `git remote set-url origin https://github.com/Nervous0910/onex.git` 把它摘掉。
+- **`HTTP_PROXY` / `HTTPS_PROXY` 在 DSH 的 shell 里是设着的**（`http://127.0.0.1:3067`，Karing）。`curl.exe` 拿它做 HTTPS 会死在 `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS`，`Invoke-WebRequest` 报「基础连接已经关闭」——**别当成网络不通**，代理本身的普通 HTTP 是好的（`curl -x … http://cp.cloudflare.com/generate_204` → 204）。
+- 能用的下载姿势：**DSH 自带的 python + 显式 `ProxyHandler`**（它是 OpenSSL，不经 schannel），见下。
+- 每个 `pwsh` 调用都是新进程：`cd` 不保留（要写 `workdir`）；`git` 的输出**别接 `| Select-Object`**，沙箱里会报 `sh.exe: couldn't create signal pipe, Win32 error 5`，改成 `> 文件` 再读；`git commit -m` 传中文也可能被吞，用 `git commit -F <UTF-8 无 BOM 的消息文件>`。
+
+### 三个必须知道的 CI 坑
 
 1. **插件解析偶发失败**（`org.jetbrains.kotlin.plugin.compose ... not found`）——同一版本四次里成一次，Maven Central 一直有货。已在 `settings.gradle.kts` 挂了阿里云两个镜像源，但**再遇到直接 rerun，别查代码**。
-2. **artifact 下载极慢**（5–13 KB/s，12 MB 要十几分钟），`gh run download` 还会 `unexpected EOF`。用 release 地址给手机下载，或者用 `gh api .../artifacts/<id>/zip > x.zip`。
-   `_dl_resume.py`（仓库里）是带断点续传的下载脚本，用法 `python _dl_resume.py <url> <dest> [size]`。
+2. **`gh run download`（artifact 线路）又慢又脆**——`unexpected EOF`，几 KB/s。**但是 release 资产是另一条线路，实测 ≈866 KB/s**，12.8 MB 的 APK **约 15 秒**下完（2026-12-13 实测，旧文档里「5–13 KB/s，十几分钟」说的是 artifact，别把它当成 release 的速度）。所以迭代成本 = CI 几分钟 + 下载 15 秒，放心多推几轮。用这个下，绕开 curl 的 schannel 问题：
+
+   ```powershell
+   $py='C:\Users\ljf97\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe'
+   & $py -c "import urllib.request as u;op=u.build_opener(u.ProxyHandler({'https':'http://127.0.0.1:3067'}));open('app-debug.apk','wb').write(op.open('https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk',timeout=120).read())"
+   ```
+
+   `_dl_resume.py`（仓库里）是带断点续传的版本，用法 `python _dl_resume.py <url> <dest> [size]`。
+3. **看 CI 结果也要走 python**（同一个原因：curl 走代理的 HTTPS 不通）：`https://api.github.com/repos/Nervous0910/onex/actions/runs` 配 `ProxyHandler`，按 `head_sha` 找自己的 run，`status=completed` 后看 `conclusion` 和每个 step。仓库是 public，不填 token 也能查（有速率限制）。`_ci_poll.py`（仓库里）就是这个轮询器。
 
 ---
 
@@ -136,13 +201,29 @@ adb shell pm install --user 0 -r /data/local/tmp/x.apk
 
 **不要用 `adb install`** —— 它会分发到所有 running user，三星的 `User 96`（DUAL_APP）会多出一个副本身份/图标。
 
-### adb 连接的两个坑
+### adb 连接的几个坑（2026-12-13 实测补全）
 
 这台机器的 shell 每次调用都会重启 adb server，所以：
 
-1. **`adb devices` 可能是空的** —— 先 `adb mdns services` 触发发现，或者直接 `adb connect <ip:port>`；端口每次开关无线调试都会变，但 mDNS 名字（`adb-R5GYB2F6Y4L-yT3FpD`）不变
-2. **只有一台设备时 `Where-Object` 返回字符串不是数组**，`$hit[0]` 取到的是首字母 → `device 'a' not found`。写成 `@($hit)[0]` 强制数组
-3. 发现不到设备时先让用户确认「设置 → 开发者选项 → 无线调试」开着，别急着改代码
+1. **`adb devices` 第一次是空的，要等 mDNS 填进来**：`adb start-server` 之后立刻查是空表，**约 3 秒后** `adb mdns services` 才会列出 `adb-R5GYB2F6Y4L-yT3FpD  _adb-tls-connect._tcp  192.168.31.95:<端口>`，此时 `adb devices` 里就有一台 `device` 了。别急着 `adb connect`。
+2. **序列号里带空格和括号**：实测是 `adb-R5GYB2F6Y4L-yT3FpD (2)._adb-tls-connect._tcp`（那个 `(2)` 是多出来的 mDNS 实例名）。`-s` 必须加引号，否则被拆成两个参数 → `device '…' not found`。
+3. **只有一台设备时 `Where-Object` 返回字符串不是数组**，`$hit[0]` 取到的是首字母。写成 `@($hit)[0]` 强制数组。
+4. 端口每次开关无线调试都会变，但 mDNS 名字不变。发现不到设备时先让用户确认「设置 → 开发者选项 → 无线调试」开着，别急着改代码。
+
+一个能直接用的轮询取设备配方（每次调用都自带，因为 server 会重启）：
+
+```powershell
+$adb='D:\Android\platform-tools\adb.exe'
+& $adb start-server | Out-Null
+$serial=$null
+for ($i=0; $i -lt 12; $i++) {
+  $lines = @(& $adb devices 2>&1 | Where-Object { $_ -match '\tdevice$' })
+  if ($lines.Count -gt 0) { $serial = ($lines[0] -split "`t")[0]; break }
+  Start-Sleep -Milliseconds 700
+}
+if (-not $serial) { 'NO DEVICE'; exit 1 }
+& $adb -s "$serial" shell getprop ro.build.version.release
+```
 
 ---
 
@@ -151,20 +232,23 @@ adb shell pm install --user 0 -r /data/local/tmp/x.apk
 | 限制 | 结论 |
 |---|---|
 | **胶囊撤不掉** | 三星把 promoted ongoing 通知交给 SystemUI 的实时窗容器管，`cancel()`、先发同 id 普通通知顶替、`cmd notification`（根本没有 cancel 子命令）**全部无效**，只有卸载重装或重启能清。现有策略：源通知消失时联动取消 + `setTimeoutAfter(30 分钟)` |
-| 超时时长 | 写死在 `TIMEOUT_MS`（30 分钟），还没外置 |
-| 每场景配色 / 点击目标 | 未实现，属于「场景模板」那一轮 |
+| 超时时长 | 场景能各自指定 `timeoutMinutes`；**没有场景命中时**仍是写死的 `TIMEOUT_MS`（30 分钟），还没做成全局字段 |
+| 配色 / 点击目标 | 场景已支持（`color`、`click`/`url`）；没场景命中时沿用源通知的颜色与原点击意图 |
 | 应用图标 | 还是系统默认的绿色机器人，设计稿在 `design/icons/` |
 
 ---
 
 ## 待办（按价值排序）
 
-1. **场景模板**（1.5–2 小时，分两三轮验证）
-   每个场景一套：匹配规则 + `shortText` 抽取方式 + 配色 + 超时 + 点击目标，界面上逐场景开关。
-   目标是对齐「实时窗增强」那类工具的体验，且**判定更透明**（现在的「最近一次判定」就是差异化）。
-2. **`setStyle` 继承**（BigText / Metric）——「像原生」的最后一块拼图
-3. **应用图标**（用户打算用豆包生成，需求：方形满幅、含小写 `onex` 字样、One UI 紫渐变）
-4. 每场景命中统计（用来判断哪些场景真有用）
+1. **`setStyle` 继承**（BigText / Metric）——「像原生」的最后一块拼图。现在转发出去的是
+   `setContentText(源 EXTRA_TEXT)`，源通知若用 `BigTextStyle`，长正文只在 `EXTRA_BIG_TEXT` 里，
+   胶囊拿到的是被截断的那一句。
+2. **每场景命中统计** —— 场景已经能配了，但还不知道哪个真有用。做法：`BridgeListener` 在
+   `rememberDecision` 那里顺手给命中的场景 id 记一次数（按天分桶放 prefs 或 jsonl），界面在场景行
+   右边显示「近 24 小时 N 次」。有了它才能拿数据砍掉没用的场景。
+3. **应用图标**（用户打算用豆包生成，需求：方形满幅、含小写 `onex` 字样、One UI 紫渐变；
+   接进 `design/icons/` 并改 manifest 大约 20 分钟）
+4. 超时时长外置成 rules 的全局字段（现在只有场景能覆盖）
 
 ---
 

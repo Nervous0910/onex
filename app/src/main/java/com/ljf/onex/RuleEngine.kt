@@ -74,16 +74,34 @@ object RuleEngine {
                 !wantsProgress && !wantsOngoing
         }
 
-        /** 界面上那一行小字：这个场景到底在看什么 */
+        /** 界面上那一行小字：这个场景到底在看什么（给非开发者看的，不出现系统术语） */
         fun hint(): String {
             val parts = ArrayList<String>()
-            if (packages.isNotEmpty()) parts.add(packages.size.toString() + " 个 App")
-            if (keywords.isNotEmpty()) parts.add(keywords.size.toString() + " 个关键词")
-            if (categories.isNotEmpty()) parts.add(categories.joinToString("/"))
-            if (valuePatterns.isNotEmpty()) parts.add(valuePatterns.size.toString() + " 条模式")
-            if (wantsProgress) parts.add("带进度")
-            if (wantsOngoing) parts.add("常驻")
+            if (packages.isNotEmpty()) parts.add("只看 " + packages.size + " 个 App")
+            if (keywords.isNotEmpty()) parts.add("按 " + keywords.size + " 个关键词")
+            if (categories.isNotEmpty()) {
+                parts.add(categories.joinToString("、") { CATEGORY_LABELS[it] ?: it } + "类通知")
+            }
+            if (valuePatterns.isNotEmpty()) parts.add("按 " + valuePatterns.size + " 条号码/口令模式")
+            if (wantsProgress) parts.add("带进度条")
+            if (wantsOngoing) parts.add("常驻通知")
             return if (parts.isEmpty()) "没有匹配条件，不会生效" else parts.joinToString(" · ")
+        }
+
+        companion object {
+            /** 系统 category 的中文说法；界面上不该出现 call / navigation 这种行话 */
+            private val CATEGORY_LABELS = mapOf(
+                "call" to "通话",
+                "navigation" to "导航",
+                "transport" to "出行",
+                "progress" to "进度",
+                "service" to "后台服务",
+                "stopwatch" to "秒表",
+                "alarm" to "闹钟",
+                "email" to "邮件",
+                "msg" to "消息",
+                "reminder" to "提醒"
+            )
         }
     }
 
