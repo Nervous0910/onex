@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.9.1` / versionCode `29`（**手机上实际装的是 `0.8.1`**，0.9.1 因网络太慢还没装上） |
+| 当前版本 | `0.9.3` / versionCode `31`（手机上已装同版本，`0.9.3` 由用户经 Komi Store 更新） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -87,12 +87,20 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 - 现象 1：往 `files/rules.json` 写新规则，**过一会儿自己变回旧内容**（onResume 用绑定文件覆盖）；
 - 现象 2：绑定明明坏了，界面上和「没绑定」长得一模一样，没有任何提示。
 
-处置（已做）：把 `rule_uri` 从 prefs 里去掉（`_prefs_drop.py`），让 `files/rules.json` 说了算；
-旧规则备份在 `/sdcard/Download/nowbar-rules.backup-v1.json`，同时把 Downloads 里那份也更新成 v4，
-免得哪天授权恢复后又把旧内容覆盖回来。
+处置（已完成，2026-12-13）：**已解除绑定** —— 用户点了 0.9.2 新加的「解除绑定」按钮（走 App 自己的代码，
+没有 prefs 竞态），验证 `rule_uri` 已消失、红卡消失、底部提示「已解除绑定，规则改用 App 自己的副本」。
+现在 `files/rules.json` 说了算。旧规则备份在 `/sdcard/Download/nowbar-rules.backup-v1.json`。
 
-要恢复「用文件管理器改规则」的流程：界面点一次「导入/绑定规则」，重选那个 json —— 会重新拿到授权。
-**绑定时务必确认那次读取真的成功**（读失败是静默的）。
+**想重建「用文件管理器改规则」的正确姿势**（别选回旧文件 —— 那个文档 id 已经僵了，取到的是空内容）：
+
+1. 界面点「**导出规则**」→ 在 `下载` 生成一份**全新文件**（新文档 id、干净授权）
+2. 再点「**导入/绑定规则**」，选**刚导出的那份**
+3. 之后改它、切回 App 自动同步；一旦读不到，0.9.2+ 会在界面顶部红字直说，不会再静默
+
+**为什么之前「绑了却读不到」**：`rule_uri` 指向 02:25 导出时创建的旧文档，文件后来被覆盖（inode 变了），
+那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
+另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
+「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
 
 ### 规则 v4（2026-12-13）
 
@@ -363,8 +371,6 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 待办（按价值排序）
 
-0. **把 0.9.1 装到手机上**（网络恢复后 2 分钟的事，2026-12-13 下午卡在 10 KB/s 没做完）。
-   装完才看得到「场景命中统计」那行；规则本身已经是 v4，规则修复不依赖这次安装。
 1. **验 `progressStyle` 这条路**（0.9.0 已实现、默认关、**没在真机验过**）
    打开 `rules.json` 的 `"progressStyle": true`，让一条带进度的通知（下载/安装）上岛，
    看进度条是否正常。不行就保持关 —— 关着完全不影响别的功能。
