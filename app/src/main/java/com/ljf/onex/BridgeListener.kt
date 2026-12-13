@@ -16,6 +16,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
 import org.json.JSONObject
+import org.json.JSONArray
 
 import java.io.File
 
@@ -205,6 +206,18 @@ class BridgeListener : NotificationListenerService() {
         json.put("progressMax", e.getInt(Notification.EXTRA_PROGRESS_MAX, 0))
         json.put("progress", e.getInt(Notification.EXTRA_PROGRESS, 0))
         json.put("ongoing", (n.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        // 记下按钮清单：想给胶囊加「静音/扬声器」这类按钮时，得先知道源通知到底给了几个、
+        // 是不是对方 App 的 PendingIntent（能不能点得动也要靠这个排查）。
+        json.put("flags", n.flags)
+        val actionsArr = JSONArray()
+        n.actions?.forEach { a ->
+            val o = JSONObject()
+            o.put("title", a.title?.toString().orEmpty())
+            o.put("hasIntent", a.actionIntent != null)
+            o.put("creator", runCatching { a.actionIntent?.creatorPackage }.getOrNull() ?: "")
+            actionsArr.put(o)
+        }
+        json.put("actions", actionsArr)
 
         try {
             logFile().appendText(json.toString() + "\n")
@@ -330,13 +343,21 @@ class BridgeListener : NotificationListenerService() {
         // 胶囊上的空间很小：标题只留原文，「是哪个应用」已经由图标说明了，
         // 再拼一个「· com.tencent.mm」只会把正文挤掉
         val contentTitle = if (title.isEmpty()) pkg else title
-        val contentText = if (text.isEmpty()) title else text
+        val shortText = shortTextOf(e, title, text, shortPatternsFor(scene))
+        // 源通知的标题和正文常常是同一句话（来电实测 title = text = 「中国联通」），
+        // 原样搬过来等于把胶囊最贵的第二行拿去重复。同一句话时干脆留空，
+        // 通话时长这类信息本来就走胶囊短文本那一行。
+        val contentText = when {
+            text.isEmpty() -> title
+            text == title -> ""
+            else -> text
+        }
 
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(contentTitle)
             .setContentText(contentText)
             .setOngoing(true)
-            .setShortCriticalText(shortTextOf(e, title, text, shortPatternsFor(scene)).toString())
+            .setShortCriticalText(shortText.toString())
             .setRequestPromotedOngoing(true)
             // 兜底过期：三星上主动撤销不一定生效，别让胶囊永久占着实时窗
             .setTimeoutAfter(timeoutMsOf(scene))
@@ -365,9 +386,16 @@ class BridgeListener : NotificationListenerService() {
             }
         }
 
-        n.actions?.firstOrNull()?.let { a ->
+        // 源通知的按钮**全部**照搬。以前只留第一个，结果来电胶囊上只剩「挂断」，
+        // 静音/扬声器这些全被丢掉了。这里不自己设上限：源通知本来最多 5 个，
+        // 能显示几个由系统决定 —— 我们猜一个数字反而会少给。
+        // 造不出来的按钮（比如三星通话界面里的「录音」）在源通知里没有，也就复制不到。
+        n.actions?.forEach { a ->
+            val actTitle = a.title?.toString().orEmpty()
+            if (actTitle.isEmpty() || a.actionIntent == null) return@forEach
+            val actIcon = a.icon ?: Icon.createWithResource(this, android.R.drawable.ic_menu_more)
             runCatching {
-                builder.addAction(Notification.Action.Builder(a.icon, a.title, a.actionIntent).build())
+                builder.addAction(Notification.Action.Builder(actIcon, a.title, a.actionIntent).build())
             }
         }
 
