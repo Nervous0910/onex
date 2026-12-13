@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.9.3` / versionCode `31`（手机上已装同版本，`0.9.3` 由用户经 Komi Store 更新） |
+| 当前版本 | `0.9.6` / versionCode `34`（手机上同步为 `0.9.6`，用户经 Komi Store 更新） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -373,7 +373,8 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | 应用图标 | 还是系统默认的绿色机器人，设计稿在 `design/icons/`（用户 2026-12-13 说先搁置） |
 | 媒体播放通知 | **不转发**（0.9.4）：系统媒体面板本来就把 Spotify 这类挂进实时窗/锁屏播放器。判据是 extras 有 `android.mediaSession` 或 template 是 `MediaStyle`——**只看 category 不行**，Spotify 的 category 恰好是 `transport`，落在「进行中」名单里 |
 | 胶囊按钮 | 0.9.5 起**照搬源通知的全部按钮**（以前 `firstOrNull()` 只留第一个，来电就只剩「挂断」）。不自己设上限：源通知最多 5 个，能显示几个由系统定 |
-| 自己造按钮 | 不行。三星通话界面里的「录音」不在通知按钮里，复制不到；自己调 TelecomManager 做静音/扬声器需要特权权限，非 root 做不到 |
+| 通话想加「静音/扬声器/录音」 | **做不到，源头就没有**。2026-12-13 通话中实测：`com.samsung.android.incallui` 的 `Ongoing_call` 通知 `actions=1`，唯一那个是「挂断」（`creator=com.samsung.android.incallui`，intent 可解析）。要自己实现静音/扬声器得用 `InCallService`（`setMute`/`setAudioRoute`），前提是 App 成为**默认电话应用** —— 那是把 onex 变成拨号器，不是桥接该干的事 |
+| 同一个 App 两张卡 | 0.9.6 修：转发前用 `activeNotifications` 查同包是否已有 promoted 通知，有就整包不接管。起因：Komi Store 同时挂两条通知，非 promoted 那条被当成「带进度」转了 |
 | 按钮能不能点 | **未验证**。那是 InCallUI 的 `PendingIntent`，第三方重新发布后是否可执行要真机试。0.9.5 起记录里会写每个按钮的标题 / 有没有 intent / `creatorPackage`，下次来电直接看记录+点一下就知道 |
 | 标题正文重复 | 0.9.5 起，源通知 title == text 时正文留空（来电实测两者都是「中国联通」），不再把胶囊第二行拿去重复 |
 
@@ -392,14 +393,18 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 待办（按价值排序）
 
-0. **装在手机上的还是 0.9.3**（0.9.4 媒体跳过 / 0.9.5 按钮+去重都没上去：电脑侧下载在
-   2026-12-13 下午彻底下不动，0 字节 + TLS 握手超时）。手机端用 Komi Store 更新最快——
-   0.9.3 就是用户这样更上去的。
-1. **一通真实来电后的三件事**（0.9.5 起记录里有 `actions`/`flags` 可以量）：
-   ① 记录里 `actions` 有几个、标题是什么、`creator` 是不是 `com.samsung.android.incallui`；
-   ② 胶囊上实际显示几个按钮（系统上限、我猜的是 3，没数过）；
-   ③ 点一下静音/扬声器**是否真的生效** —— 这是 InCallUI 的 PendingIntent，第三方重发后可用性未验证。
-2. **验 `progressStyle` 这条路**（0.9.0 已实现、默认关、**没在真机验过**）
+0. ~~装机~~ 已完成：手机为 0.9.6，电脑侧下载在本机网络下不可用（0 字节 / TLS 握手超时），
+   **实际可行的更新路径是手机端 Komi Store**（0.9.3 / 0.9.6 都是用户这样更的）。
+1. **外观增强（用户 2026-12-13 想要"像 Spotify 那种样式"）** —— 已明确告知做不到的部分：
+   模糊封面背景 / 时间轴 / 传输控件是 SystemUI 的**媒体模板**，普通通知拿不到；伪装成媒体会话会
+   抢系统媒体面板、顶掉真音乐。**能做的只剩：大图标 / 大图透传**（源通知有 largeIcon 或
+   EXTRA_PICTURE 时），约 1 小时墙钟；注意历史上同时设 smallIcon+largeIcon 会让胶囊左右各一个图标，
+   所以要按「源有独立大图才设」来条件化。
+2. **一通真实来电后的三件事**（0.9.5+ 记录里有 `actions`/`flags`）：
+   ① 记录里 `actions` 有几个、`creator` 是谁（**已测：InCallUI 只有 1 个「挂断」**）；
+   ② 系统实际显示几个（上限未数过）；
+   ③ 点一下能否生效（PendingIntent 转发布后的可用性，仍未验证）。
+3. **验 `progressStyle` 这条路**（0.9.0 已实现、默认关、**没在真机验过**）
    打开 `rules.json` 的 `"progressStyle": true`，让一条带进度的通知（下载/安装）上岛，
    看进度条是否正常。不行就保持关 —— 关着完全不影响别的功能。
 2. **拿统计砍场景**：等「近 24 小时命中」攒几天数据，把一直是 0 的场景删掉。
