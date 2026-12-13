@@ -233,9 +233,11 @@ private fun SceneRowItem(row: SceneRow, onToggle: () -> Unit) {
             )
             Text(
                 text = if (row.count24h > 0) {
-                    "近 24 小时命中 " + row.count24h + " 次"
+                    // 说的是「上岛了几次」而不是「命中了几条通知」：同一通电话的计时通知
+                    // 每隔几秒重发一次，每次都会刷新胶囊，所以这个数字天然会比通知条数大
+                    "近 24 小时上岛 " + row.count24h + " 次"
                 } else {
-                    "近 24 小时还没命中"
+                    "近 24 小时没上过岛"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (row.count24h > 0) {
