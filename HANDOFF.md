@@ -107,6 +107,23 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
 
+### 规则 v5（2026-12-13 晚）：删掉「媒体时代」的降噪词
+
+`skipKeywords` 里去掉了 **已暂停 / 正在播放 / 正在下载**。
+
+这三条是媒体播放时代写的降噪词。0.9.4 起媒体通知已经在**代码层**结构性跳过
+（判据 `android.mediaSession` / `MediaStyle`），这三条只剩误伤：
+
+- 「已暂停」压掉了**暂停中的下载**（「下载已暂停」命中它）→ 判定不转发 → 0.9.7 把胶囊撤掉，
+  用户看到的是「一点暂停，胶囊就消失了」
+- 「正在下载」会压掉真在下载的通知
+
+同时给 `download` 场景补了 `keywords: [下载已暂停, 下载暂停, 等待下载]` —— 暂停后源通知的
+进度变成 0/0、丢掉进行中特征，**只能靠文案认出来**；场景的 `shortTextPatterns` 首位加
+`已暂停|等待下载`，胶囊短文本能直接说清状态。
+
+**教训**：删掉一个"降噪"能力时，要连带清掉它留下的关键词，否则它们在新的机制下变成纯误伤。
+
 ### 规则 v4（2026-12-13）
 
 `skipPackages` 加了 `com.microsoft.appmanager`（连接至 Windows）。依据不是猜的：`notifications.jsonl`
