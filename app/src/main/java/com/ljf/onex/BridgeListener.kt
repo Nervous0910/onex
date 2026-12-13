@@ -392,10 +392,18 @@ class BridgeListener : NotificationListenerService() {
         // 造不出来的按钮（比如三星通话界面里的「录音」）在源通知里没有，也就复制不到。
         n.actions?.forEach { a ->
             val actTitle = a.title?.toString().orEmpty()
-            if (actTitle.isEmpty() || a.actionIntent == null) return@forEach
-            val actIcon = a.icon ?: Icon.createWithResource(this, android.R.drawable.ic_menu_more)
+            val actIntent = a.actionIntent
+            if (actTitle.isEmpty() || actIntent == null) return@forEach
+            // Builder 有两个重载：第一个参数是 Icon 或 Int。写成 `a.icon ?: 默认图标` 会让
+            // 类型推断卡在中间「两边都不是」，所以分两支、各用各的重载（0.9.5 编译就是这样失败的）。
+            val srcIcon = a.icon
             runCatching {
-                builder.addAction(Notification.Action.Builder(actIcon, a.title, a.actionIntent).build())
+                val built = if (srcIcon != null) {
+                    Notification.Action.Builder(srcIcon, actTitle, actIntent).build()
+                } else {
+                    Notification.Action.Builder(android.R.drawable.ic_menu_more, actTitle, actIntent).build()
+                }
+                builder.addAction(built)
             }
         }
 

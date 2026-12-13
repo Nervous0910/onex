@@ -371,12 +371,24 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | 配色 / 点击目标 | 场景已支持（`color`、`click`/`url`）；没场景命中时沿用源通知的颜色与原点击意图 |
 | 进度样式 | 默认还是普通 `setProgress`。Android 16 的 `Notification.ProgressStyle` 做成了 `rules.json` 的 `"progressStyle"` 开关，**默认关、且未在真机验过**。关的理由是查 AOSP 源码确认的三条：它是 `@FlaggedApi(FLAG_API_RICH_ONGOING)`；没有 `setProgressMax`，进度固定按 0–100 算（`DEFAULT_PROGRESS_MAX = 100`），所以要自己折算百分比；官方注释写明设了它会**覆盖** `Builder.setProgress`。也就是「要么完全对、要么连进度都没有」 |
 | 应用图标 | 还是系统默认的绿色机器人，设计稿在 `design/icons/`（用户 2026-12-13 说先搁置） |
+| 媒体播放通知 | **不转发**（0.9.4）：系统媒体面板本来就把 Spotify 这类挂进实时窗/锁屏播放器。判据是 extras 有 `android.mediaSession` 或 template 是 `MediaStyle`——**只看 category 不行**，Spotify 的 category 恰好是 `transport`，落在「进行中」名单里 |
+| 胶囊按钮 | 0.9.5 起**照搬源通知的全部按钮**（以前 `firstOrNull()` 只留第一个，来电就只剩「挂断」）。不自己设上限：源通知最多 5 个，能显示几个由系统定 |
+| 自己造按钮 | 不行。三星通话界面里的「录音」不在通知按钮里，复制不到；自己调 TelecomManager 做静音/扬声器需要特权权限，非 root 做不到 |
+| 按钮能不能点 | **未验证**。那是 InCallUI 的 `PendingIntent`，第三方重新发布后是否可执行要真机试。0.9.5 起记录里会写每个按钮的标题 / 有没有 intent / `creatorPackage`，下次来电直接看记录+点一下就知道 |
+| 标题正文重复 | 0.9.5 起，源通知 title == text 时正文留空（来电实测两者都是「中国联通」），不再把胶囊第二行拿去重复 |
 
 ---
 
 ## 待办（按价值排序）
 
-1. **验 `progressStyle` 这条路**（0.9.0 已实现、默认关、**没在真机验过**）
+0. **装在手机上的还是 0.9.3**（0.9.4 媒体跳过 / 0.9.5 按钮+去重都没上去：电脑侧下载在
+   2026-12-13 下午彻底下不动，0 字节 + TLS 握手超时）。手机端用 Komi Store 更新最快——
+   0.9.3 就是用户这样更上去的。
+1. **一通真实来电后的三件事**（0.9.5 起记录里有 `actions`/`flags` 可以量）：
+   ① 记录里 `actions` 有几个、标题是什么、`creator` 是不是 `com.samsung.android.incallui`；
+   ② 胶囊上实际显示几个按钮（系统上限、我猜的是 3，没数过）；
+   ③ 点一下静音/扬声器**是否真的生效** —— 这是 InCallUI 的 PendingIntent，第三方重发后可用性未验证。
+2. **验 `progressStyle` 这条路**（0.9.0 已实现、默认关、**没在真机验过**）
    打开 `rules.json` 的 `"progressStyle": true`，让一条带进度的通知（下载/安装）上岛，
    看进度条是否正常。不行就保持关 —— 关着完全不影响别的功能。
 2. **拿统计砍场景**：等「近 24 小时命中」攒几天数据，把一直是 0 的场景删掉。
