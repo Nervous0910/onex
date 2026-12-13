@@ -82,10 +82,14 @@ class BridgeListener : NotificationListenerService() {
             null
         }
 
-        // 判定顺序：手动开关 → 规则排除 → 场景 → 白名单强制 → 语义闸 → 放行。
-        // 「语义闸」是必要条件而不是补充条件：不在白名单的 App 只要正在下载/导航/通话，
-        // 也应该自动上岛。反过来，同一个 App 里的聊天消息进不来。
+        // 判定顺序：手动开关 → 规则排除 → 媒体播放 → 场景 → 转发关键词 → 语义闸 → 放行。
+        //
+        // 2026-12-14 起**白名单不再是无条件放行**（用户要求「一次性消息不该上岛」）：
+        // 白名单让京东的评价提醒、微信的「老婆：嗯」都上过岛，那是同一个毛病。
+        // 现在所有 App 一视同仁 —— 命中场景 / 命中 forwardKeywords / 通过语义闸，三者之一才上。
+        // 语义闸仍然是必要条件式的那套：进行中（常驻/进度/通话导航等类别）或高价值单条。
         RuleEngine.ensureLoaded(this)
+        val keywordHit = RuleEngine.forwardKeywordHit(title, text)
 
         // 场景先算一次：它既决定「要不要上岛」，也决定「上了岛长什么样」
         // （配色 / 超时 / 胶囊短文本 / 点击去向）。规则排除仍然排在它前面，
@@ -105,7 +109,7 @@ class BridgeListener : NotificationListenerService() {
                     isMediaNotification(n) -> RuleEngine.Decision(false, "媒体播放：系统面板已有原生实时窗，不接管")
                     scene != null -> RuleEngine.Decision(true, "场景：" + scene.name)
                     override == true -> RuleEngine.Decision(true, "手动开启")
-                    RuleEngine.isForceForward(pkg) -> RuleEngine.Decision(true, "白名单强制放行")
+                    keywordHit != null -> RuleEngine.Decision(true, "转发关键词：" + keywordHit)
                     isPromotable(n, title, text) -> RuleEngine.Decision(true, "自动：进行中或高价值信息")
                     else -> RuleEngine.Decision(false, "不是进行中、也不是高价值信息")
                 }

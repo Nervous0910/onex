@@ -1,21 +1,8 @@
 {
-  "version": 6,
+  "version": 7,
   "progressStyle": false,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
-  "forwardPackages": [
-    "com.sankuai.meituan",
-    "com.sankuai.meituan.takeoutnew",
-    "com.lucky.luckyclient",
-    "com.taobao.taobao",
-    "com.jingdong.app.mall",
-    "com.xunmeng.pinduoduo",
-    "com.eg.android.AlipayGphone",
-    "com.tencent.mm",
-    "com.autonavi.minimap",
-    "com.baidu.BaiduMap",
-    "com.tencent.map",
-    "com.sdu.didi.psnger"
-  ],
+  "forwardPackages": [],
   "skipPackages": [
     "android",
     "com.android.systemui",
@@ -187,5 +174,6 @@
         "等待下载"
       ]
     }
-  ]
+  ],
+  "note7": "forwardPackages 已于 2026-12-14 清空：白名单原来是「无条件放行」，导致京东评价提醒、微信「老婆：嗯」这类一次性消息也上了岛。现在所有 App 一视同仁，只要满足其一就上岛：命中场景 / 命中 forwardKeywords / 通过语义闸（常驻、带进度、通话导航等类别、或命中 valuePatterns）。这个键保留只为兼容旧文件，填了也不再生效。 原来这份名单里的 12 个包：com.sankuai.meituan, com.sankuai.meituan.takeoutnew, com.lucky.luckyclient, com.taobao.taobao, com.jingdong.app.mall, com.xunmeng.pinduoduo, com.eg.android.AlipayGphone, com.tencent.mm, com.autonavi.minimap, com.baidu.BaiduMap, com.tencent.map, com.sdu.didi.psnger"
 }

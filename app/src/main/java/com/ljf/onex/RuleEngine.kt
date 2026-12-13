@@ -261,28 +261,6 @@ object RuleEngine {
     }
 
     /**
-     * @param perAppOverride 每 App 的手动开关；true 强制转发，false 强制不转发，null 交给规则
-     */
-    fun decide(ctx: Context, pkg: String, title: String, text: String, perAppOverride: Boolean?): Decision {
-        ensureLoaded(ctx)
-        if (perAppOverride == true) return Decision(true, "手动开启")
-        if (perAppOverride == false) return Decision(false, "手动关闭")
-
-        val r = rules ?: return Decision(false, "规则未加载")
-        if (pkg in r.skipPackages) return Decision(false, "跳过包名")
-        if (pkg in r.forwardPackages) return Decision(true, "转发包名")
-
-        val haystack = (title + " " + text).lowercase()
-        r.skipKeywords.firstOrNull { haystack.contains(it.lowercase()) }?.let {
-            return Decision(false, "跳过关键词：$it")
-        }
-        r.forwardKeywords.firstOrNull { haystack.contains(it.lowercase()) }?.let {
-            return Decision(true, "转发关键词：$it")
-        }
-        return Decision(false, "未命中规则")
-    }
-
-    /**
      * 内容是不是「值得一眼看到」的高价值信息：验证码、取件码、车牌、检票口、登机口、座位号。
      * 这条和「进行中」是并列的两层判据 —— 一次性信息也可能值得上岛。
      */
@@ -302,8 +280,19 @@ object RuleEngine {
         return null
     }
 
-    /** 白名单里的包：即使不是「进行中」也强制放行 */
-    fun isForceForward(pkg: String): Boolean = rules?.forwardPackages?.contains(pkg) == true
+    /**
+     * 命中 forwardKeywords 的那个词；没命中返回 null。
+     *
+     * 2026-12-14 起这条路很重要：**白名单（forwardPackages）不再是「无条件放行」**。
+     * 原来的白名单让「一次性消息」也上岛（京东评价提醒、微信「老婆：嗯」都是这么漏进来的），
+     * 现在所有 App 一视同仁：命中场景 / 命中转发关键词 / 通过语义闸，三者之一才上。
+     */
+    fun forwardKeywordHit(title: CharSequence, text: CharSequence): String? {
+        val r = rules ?: return null
+        if (r.forwardKeywords.isEmpty()) return null
+        val hay = "$title $text".lowercase()
+        return r.forwardKeywords.firstOrNull { hay.contains(it.lowercase()) }
+    }
 
     /** 供界面显示：规则层面会不会拦这个 App */
     fun isAllowedByRules(pkg: String, title: CharSequence, text: CharSequence): Boolean =

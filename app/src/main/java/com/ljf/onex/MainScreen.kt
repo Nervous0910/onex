@@ -34,8 +34,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * 一屏放完，不做多页面：状态 → 两个总开关 → 允许上岛的 App 列表 → 底部动作。
+ * 一屏放完，不做多页面：状态 → 两个总开关 → 场景 → 各 App 的规则状态 → 底部动作。
  * 列表里的开关是「这个 App 允不允许上岛」，与 rules.json 的判定合并成最终结果。
+ * 注意：2026-12-14 起白名单不再无条件放行，所以这里显示的是「规则会不会拦这个 App」，
+ * 不等于「它的通知一定会/不会上岛」——最终还要看场景、关键词和语义闸。
  */
 @Composable
 fun MainScreen(
@@ -140,7 +142,7 @@ fun MainScreen(
                     item(key = "apps_header") {
                         if (state.scenes.isNotEmpty()) Spacer(Modifier.height(10.dp))
                         SectionHeader(
-                            title = "允许上岛的 App",
+                            title = "各 App 的规则状态",
                             trailing = if (state.apps.isEmpty()) {
                                 ""
                             } else {
