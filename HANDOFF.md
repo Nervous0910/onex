@@ -145,7 +145,7 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 ```json
 {
   "version": 2,
-  "forwardPackages": [],        // 白名单：跳过语义闸强制放行
+  "forwardPackages": [],        // 已废弃（0.10.0）：填了也不生效，见 note7
   "skipPackages": [],           // 黑名单：永不转发
   "forwardKeywords": [],        // 命中即转发（在语义闸之前不生效，见流程）
   "skipKeywords": [],           // 命中即拒绝
