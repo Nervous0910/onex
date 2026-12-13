@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "progressStyle": false,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [
@@ -23,6 +23,7 @@
     "com.android.shell",
     "com.sec.android.app.launcher",
     "com.nebula.karing",
+    "com.microsoft.appmanager",
     "com.ljf.onex"
   ],
   "forwardKeywords": [
