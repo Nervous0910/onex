@@ -52,7 +52,10 @@ data class UiState(
     val lastResult: String = "",
     val scenes: List<SceneRow> = emptyList(),
     val apps: List<AppRow> = emptyList(),
-    val message: String = ""
+    val message: String = "",
+    /** 绑定过外部规则文件、但读不到它（授权失效 / 文件被删 / provider 不给） */
+    val bindingBroken: Boolean = false,
+    val bindingUri: String = ""
 )
 
 object MainStore {
@@ -61,6 +64,19 @@ object MainStore {
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
+
+    /**
+     * 绑定的规则文件是不是读到了。
+     *
+     * 以前这里失败是**静默**的：读不到就 return，于是「绑定坏了」和「没绑定」在界面上
+     * 长得一模一样，用户看到的现象是「我改了规则，过一会儿它自己变回去了」。
+     * 2026-12-13 在 SM-S9370 上就是这样丢掉的半天。现在这个标志会一路带到界面上。
+     */
+    @Volatile
+    private var boundReadBroken: Boolean = false
+
+    @Volatile
+    private var boundUriLabel: String = ""
 
     fun refresh(ctx: Context) {
         val app = ctx.applicationContext
@@ -129,7 +145,9 @@ object MainStore {
             lastResult = lastResult,
             scenes = sceneRows,
             apps = rows,
-            message = _state.value.message
+            message = _state.value.message,
+            bindingBroken = boundReadBroken,
+            bindingUri = boundUriLabel
         )
     }
 
@@ -246,20 +264,59 @@ object MainStore {
             ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             prefs(app).edit().putString(KEY_RULE_URI, uri.toString()).apply()
         }
+        // 这一次读到了，就先当作好的；下次 onResume 会真的再读一遍来复核
+        boundReadBroken = false
+        boundUriLabel = uri.toString()
         RuleEngine.forceReload(app)
         refresh(app)
         setMessage("规则已导入，之后改这个文件切回来就生效")
     }
 
+    /** 解除绑定：之后规则就只认 App 私有副本，不再被外部文件覆盖或干扰 */
+    fun clearBinding(ctx: Context) {
+        val app = ctx.applicationContext
+        val saved = prefs(app).getString(KEY_RULE_URI, null)
+        if (saved != null) {
+            // 顺手把系统里的持久化授权也还回去，别留一个孤儿 grant
+            runCatching {
+                app.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(saved),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        prefs(app).edit().remove(KEY_RULE_URI).apply()
+        boundReadBroken = false
+        boundUriLabel = ""
+        refresh(app)
+        setMessage("已解除绑定，规则改用 App 自己的副本")
+    }
+
     /** 已绑定规则文件时，检查内容有没有被外部改过；改过就同步进来 */
     fun refreshFromBoundUri(ctx: Context) {
         val app = ctx.applicationContext
-        val saved = prefs(app).getString(KEY_RULE_URI, null) ?: return
-        val uri = runCatching { Uri.parse(saved) }.getOrNull() ?: return
+        val saved = prefs(app).getString(KEY_RULE_URI, null)
+        if (saved.isNullOrBlank()) {
+            boundReadBroken = false
+            boundUriLabel = ""
+            return
+        }
+        boundUriLabel = saved
+        val uri = runCatching { Uri.parse(saved) }.getOrNull()
+        if (uri == null) {
+            boundReadBroken = true
+            return
+        }
         val text = runCatching {
             ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
         }.getOrNull()
-        if (text.isNullOrBlank()) return
+        if (text.isNullOrBlank()) {
+            // 读不到就把这件事**说出去**：授权失效、文件被删、provider 不给都算。
+            // 静默 return 会让用户以为绑定还在生效，而实际读到的是别的东西或什么都读不到。
+            boundReadBroken = true
+            return
+        }
+        boundReadBroken = false
         val current = runCatching { RuleEngine.userFileOf(app).readText() }.getOrNull()
         if (current == text) return
         if (runCatching { JSONObject(text) }.isFailure) return

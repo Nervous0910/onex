@@ -47,6 +47,7 @@ fun MainScreen(
     onClearLog: () -> Unit,
     onExportRules: () -> Unit,
     onImportRules: () -> Unit,
+    onClearBinding: () -> Unit,
     onNotificationAccess: () -> Unit
 ) {
     Surface(
@@ -80,6 +81,18 @@ fun MainScreen(
                     body = "没有它读不到别的 App 的通知，现在什么都转发不了。",
                     action = "去开启",
                     onAction = onNotificationAccess
+                )
+            }
+
+            if (state.bindingBroken) {
+                Spacer(Modifier.height(10.dp))
+                WarningCard(
+                    title = "绑定的规则文件读不到了",
+                    body = "规则现在用的是 App 自己的副本（v" + state.ruleVersion + "）。" +
+                        "想继续用文件管理改规则，就重新点一次「导入/绑定规则」；" +
+                        "不想再管它，就点下面的「解除绑定」，之后规则只认 App 自己这份。",
+                    action = "解除绑定",
+                    onAction = onClearBinding
                 )
             }
 

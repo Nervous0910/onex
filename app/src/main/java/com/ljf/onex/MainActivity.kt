@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
                     onImportRules = {
                         importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
                     },
+                    onClearBinding = { MainStore.clearBinding(this@MainActivity) },
                     onNotificationAccess = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     }
