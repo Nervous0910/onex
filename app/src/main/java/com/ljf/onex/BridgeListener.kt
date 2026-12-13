@@ -56,6 +56,9 @@ class BridgeListener : NotificationListenerService() {
         // 系统直接渲染原生实时窗的效果永远比我们二次转发好，抢过来只会互相顶掉。
         if (isPromotedOngoing(n)) {
             rememberDecision(prefs, pkg, title, RuleEngine.Decision(false, "源通知已是实时窗，不接管"))
+            // 如果这张卡是**我们自己之前转发的同一条**，它现在不该再留着了：源已经在用原生实时窗，
+            // 我们那张只会停在旧状态（按钮、进度都不再更新）。以前这里只 return，于是旧卡留尸。
+            cancelIfShowing(pkg, sbnObj.id)
             return
         }
 
@@ -68,6 +71,7 @@ class BridgeListener : NotificationListenerService() {
         // isPromotedOngoing() 只能看单条，够不到这种「同包另一条」的情况。
         if (pkgHasPromotedNotification(pkg, sbnObj.id)) {
             rememberDecision(prefs, pkg, title, RuleEngine.Decision(false, "这个 App 自己已经在用实时窗，不接管"))
+            cancelIfShowing(pkg, sbnObj.id)
             return
         }
 
@@ -108,6 +112,8 @@ class BridgeListener : NotificationListenerService() {
             }
         }
         rememberDecision(prefs, pkg, title, decision)
+        // 决定不再转发、而我们当前显示的正是这一条 → 把旧卡撤掉，别让它停在过期状态
+        if (!decision.forward) cancelIfShowing(pkg, sbnObj.id)
         if (decision.forward) {
             // 只有「真的上岛了」才算一次场景命中：手动关掉的 App 就算命中场景也没意义
             if (scene != null) SceneStats.bump(this, scene.id)
@@ -141,6 +147,7 @@ class BridgeListener : NotificationListenerService() {
         if (pkg == SELF_PKG) return
         if (pkg != lastForwardedPkg) return
         lastForwardedPkg = null
+        lastForwardedId = 0
         cancelForwarded(this)
     }
 
@@ -206,12 +213,33 @@ class BridgeListener : NotificationListenerService() {
         title: String,
         decision: RuleEngine.Decision
     ) {
+        // 判定历史（最近 40 条）。界面只显示最新一条，看不到「刚才那几次为什么不转」——
+        // 2026-12-13 排查「暂停后按钮不更新」时卡在这里：源通知在更新，而判定过程没有痕迹。
+        val line = System.currentTimeMillis().toString() + "|" + pkg + "|" +
+            title.take(24) + "|" + decision.reason
+        val history = (prefs.getString(KEY_HISTORY, "").orEmpty()
+            .split("\n")
+            .filter { it.isNotBlank() } + line).takeLast(40).joinToString("\n")
+
         prefs.edit()
             .putString(KEY_LAST_PKG, pkg)
             .putString(KEY_LAST_TITLE, title.take(60))
             .putString(KEY_LAST_RESULT, (if (decision.forward) "转发 · " else "不转发 · ") + decision.reason)
             .putLong(KEY_LAST_TS, System.currentTimeMillis())
+            .putString(KEY_HISTORY, history)
             .apply()
+    }
+
+    /**
+     * 当前显示的卡就是这一条时，把它撤掉。
+     *
+     * 为什么要比 id：同一个 App 可能同时挂多条通知，只按包名撤会把别的通知的卡也撤了。
+     */
+    private fun cancelIfShowing(pkg: String, id: Int) {
+        if (lastForwardedPkg != pkg || lastForwardedId != id) return
+        lastForwardedPkg = null
+        lastForwardedId = 0
+        runCatching { cancelForwarded(this) }
     }
 
     private fun record(sbn: StatusBarNotification, title: String, text: String) {
@@ -266,6 +294,7 @@ class BridgeListener : NotificationListenerService() {
         const val KEY_LAST_TITLE = "last_title"
         const val KEY_LAST_RESULT = "last_result"
         const val KEY_LAST_TS = "last_ts"
+        const val KEY_HISTORY = "decision_history"
         const val LOG_NAME = "notifications.jsonl"
         const val RECORD_WINDOW_MS = 60_000L
         const val TIMEOUT_MS = 30 * 60 * 1000L
@@ -288,6 +317,10 @@ class BridgeListener : NotificationListenerService() {
         /** 当前正在转发谁的通知；原通知被撤时用来判断要不要收掉胶囊 */
         @Volatile
         var lastForwardedPkg: String? = null
+
+        /** 当前转发的是那个包的哪一条通知（撤旧卡时按 id 精确匹配） */
+        @Volatile
+        var lastForwardedId: Int = 0
 
         fun logFileOf(ctx: Context): File = File(ctx.filesDir, LOG_NAME)
 
@@ -449,6 +482,7 @@ class BridgeListener : NotificationListenerService() {
 
         nm.notify(NOTIFY_ID, builder.build())
         lastForwardedPkg = pkg
+        lastForwardedId = sbn.id
     }
 
     /** 场景配色的十六进制字符串 → 颜色；没写或写错都返回 null（退回源通知的颜色） */
