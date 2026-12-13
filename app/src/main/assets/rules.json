@@ -83,6 +83,7 @@
   ],
   "note4": "scenes：场景。按顺序匹配，第一个命中的生效，所以把更具体的放前面。每个场景的条件之间是「或」：命中任一条就算它；但如果写了 packages，就只看这些 App。写在 scenes 里的场景在「规则排除」之后、「语义闸」之前生效 —— 你在 skipPackages / skipKeywords 里显式拉黑的东西，场景捞不回来。color 是胶囊配色（#RRGGBB），timeoutMinutes 是自动过期时间，click 是点胶囊去哪（source=源通知原页面 / app=应用首页 / url=下面 url 那个网页）。界面上可以逐场景关掉，关掉的场景既不匹配也不着色。",
   "note5": "progressStyle：进度条要不要改用实时窗自己的 ProgressStyle（默认 false）。它是 Android 16 的 @FlaggedApi，进度固定按 0–100 计量（没有 setProgressMax，程序里会自己把 max 折算成百分比），而且一旦设了就会覆盖普通进度条。也就是「要么完全对、要么连进度都没有」，所以默认关；想试就改成 true，再让一条下载中的通知上岛看看。",
+  "note6": "媒体播放通知（Spotify、网易云、YouTube Music 这类）由代码直接跳过，**不受这个文件控制**：系统媒体面板本来就会把它们挂进实时窗和锁屏播放器，再转发一份就重复了。判据是 extras 里有 android.mediaSession 或 template 是 MediaStyle —— 只看 category 不行，Spotify 的 category 恰好是 transport，会被当成「进行中」。",
   "scenes": [
     {
       "id": "code",

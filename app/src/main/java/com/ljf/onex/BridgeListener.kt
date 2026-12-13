@@ -85,6 +85,7 @@ class BridgeListener : NotificationListenerService() {
                 val skip = RuleEngine.skipReason(pkg, title, text)
                 when {
                     skip != null -> RuleEngine.Decision(false, skip)
+                    isMediaNotification(n) -> RuleEngine.Decision(false, "媒体播放：系统面板已有原生实时窗，不接管")
                     scene != null -> RuleEngine.Decision(true, "场景：" + scene.name)
                     override == true -> RuleEngine.Decision(true, "手动开启")
                     RuleEngine.isForceForward(pkg) -> RuleEngine.Decision(true, "白名单强制放行")
@@ -134,6 +135,24 @@ class BridgeListener : NotificationListenerService() {
     @Suppress("NewApi")
     private fun isPromotedOngoing(n: Notification): Boolean =
         Build.VERSION.SDK_INT >= 36 && (n.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
+
+    /**
+     * 是不是「媒体播放」通知（Spotify、网易云、YouTube Music 这类）。
+     *
+     * 这类通知**不用我们转发**：系统的媒体面板本来就会把它挂进实时窗/锁屏播放器，
+     * 我们再转发一份就成了两份、互相顶。
+     *
+     * 判据（2026-12-13 在 SM-S9370 上核对过 Spotify）：媒体通知一定带 `android.mediaSession`，
+     * 而且 extras 里的 `android.template` 是 `android.app.Notification$MediaStyle`。
+     * 只看 category 不行 —— Spotify 的 category 是 `transport`，正好落在我们的「进行中」名单里，
+     * 所以之前它会被当成进行中转发。
+     */
+    private fun isMediaNotification(n: Notification): Boolean {
+        val e = n.extras ?: return false
+        if (e.containsKey(Notification.EXTRA_MEDIA_SESSION)) return true
+        val template = runCatching { e.getString(Notification.EXTRA_TEMPLATE) }.getOrNull().orEmpty()
+        return template.contains("MediaStyle")
+    }
 
     /** 记录限流：同一 key 在窗口内只放行一次 */
     private fun shouldRecord(pkg: String, title: String): Boolean {
