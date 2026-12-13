@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "progressStyle": false,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [
@@ -58,7 +58,14 @@
     "更新完成",
     "安装完成",
     "清理完成",
-    "安全扫描"
+    "安全扫描",
+    "评价",
+    "兑换券",
+    "即将到期",
+    "优惠券",
+    "秒杀",
+    "红包",
+    "签到"
   ],
   "note2": "valuePatterns：命中就当「值得一眼看到」的信息，即使它不是常驻通知。这是和「进行中」并列的第二层判据。",
   "valuePatterns": [
