@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.9.0` / versionCode `28` |
+| 当前版本 | `0.9.1` / versionCode `29`（**手机上实际装的是 `0.8.1`**，0.9.1 因网络太慢还没装上） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -74,6 +74,33 @@ app/src/main/assets/rules.json   内置默认规则
 ## 规则文件（这是这个项目的核心，改它不用发版）
 
 `assets/rules.json` 是内置默认；`files/rules.json` 是用户副本，存在时优先。
+
+**⚠️ 有三层来源，优先级是：绑定的外部文件 > `files/rules.json` > `assets/rules.json`。**
+第三层（绑定）最容易骗人，见下节。
+
+### 「我改了规则却没生效」——2026-12-13 在这台机器上踩到的
+
+这台机器曾经绑过一个外部规则文件：`rule_uri = content://…downloads.documents/document/msf%3A28879`
+（实际就是 `/sdcard/Download/nowbar-rules.json`）。后来那个**持久化 URI 授权丢了**——用 App 自己的
+uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时**静默 return**，于是：
+
+- 现象 1：往 `files/rules.json` 写新规则，**过一会儿自己变回旧内容**（onResume 用绑定文件覆盖）；
+- 现象 2：绑定明明坏了，界面上和「没绑定」长得一模一样，没有任何提示。
+
+处置（已做）：把 `rule_uri` 从 prefs 里去掉（`_prefs_drop.py`），让 `files/rules.json` 说了算；
+旧规则备份在 `/sdcard/Download/nowbar-rules.backup-v1.json`，同时把 Downloads 里那份也更新成 v4，
+免得哪天授权恢复后又把旧内容覆盖回来。
+
+要恢复「用文件管理器改规则」的流程：界面点一次「导入/绑定规则」，重选那个 json —— 会重新拿到授权。
+**绑定时务必确认那次读取真的成功**（读失败是静默的）。
+
+### 规则 v4（2026-12-13）
+
+`skipPackages` 加了 `com.microsoft.appmanager`（连接至 Windows）。依据不是猜的：`notifications.jsonl`
+2181 条记录里，这个包只发过两种形态 —— `正在连接到你的电脑...` 和 `已连接你的设备。`，**全是连接状态**，
+没有一条是内容通知，所以整包拉黑比压单句更省事，也顺手覆盖「无法连接」这类未来文案。
+
+（下一轮如果又想精细化：把包名从 `skipPackages` 拿掉，改用 `skipKeywords` 里的 `连接到你的电脑`。）
 
 ```json
 {
@@ -250,7 +277,9 @@ if (-not $serial) { 'NO DEVICE'; exit 1 }
 & $adb -s "$serial" shell getprop ro.build.version.release
 ```
 
-手机进 Doze 后 mDNS 会停一阵，所以等待窗口给到 60–90 秒；别在 15 秒就判「连不上」。
+手机进 Doze 后 mDNS 会停一阵，所以等待窗口给到 **120 秒**（90 秒实测扑空过好几次）；别在 15 秒就判「连不上」。
+另外**每建立一次 adb 连接，系统都会重新弹「已连接到无线调试」提示条**，它会盖住 App 顶部的标题和「规则 vN」那行 ——
+要截那部分就等 10 秒让它自己缩回去，或者先划掉。
 
 ---
 
@@ -303,6 +332,13 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 **「胶囊撤不掉」又被实测确认一次**：关掉「转发到实时窗」会走 `cancelForwarded()`（先发一条同 id 普通通知顶替、再 cancel），但 `dumpsys` 里 `channel=nowbar_bridge_forward` 那条**仍然在**。所以测试用的转发要么给个短超时，要么接受它几分钟后自己过期。
 
+**几个改设备文件时的坑（都吃过）**：
+
+- `adb push` 会**保留源文件的 mtime** —— 所以文件 mtime 不等于「什么时候写进去的」，排查时别拿它当时间线。
+- SharedPreferences 的字符串有**两种写法**：`<string name="x" value="…"/>`（属性）和 `<string name="x">…</string>`（元素内容）。改写 prefs 的正则两种都要处理，否则「删掉了」其实是 0 处替换（`_prefs_drop.py` 现在两种都管）。
+- 改 prefs **必须先 `am force-stop`**：进程内存里的 prefs 会在下一次写入时把整份 XML 覆盖回去。改完记得重绑监听器。
+- 12 MB 的 APK 经代理下载速度会在 **866 KB/s 和 10 KB/s 之间剧烈波动**（2026-12-13 早上 vs 下午各测一次）。卡住时用 `Range` 续传（`_dl_resume.py`），别整包重下。
+
 ## 已知限制（不要浪费时间重试）
 
 | 限制 | 结论 |
@@ -318,6 +354,8 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 待办（按价值排序）
 
+0. **把 0.9.1 装到手机上**（网络恢复后 2 分钟的事，2026-12-13 下午卡在 10 KB/s 没做完）。
+   装完才看得到「场景命中统计」那行；规则本身已经是 v4，规则修复不依赖这次安装。
 1. **验 `progressStyle` 这条路**（0.9.0 已实现、默认关、**没在真机验过**）
    打开 `rules.json` 的 `"progressStyle": true`，让一条带进度的通知（下载/安装）上岛，
    看进度条是否正常。不行就保持关 —— 关着完全不影响别的功能。
