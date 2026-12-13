@@ -59,14 +59,20 @@ app/src/main/assets/rules.json   内置默认规则
 ④ 场景（scenes，见下节）：命中第一个「已开启且匹配」的场景
      → 放行，并用这个场景的配色 / 超时 / 胶囊短文本 / 点击目标
 ⑤ 手动强制上岛 → 放行（吃 ④ 的样式，如果 ④ 命中了）
-⑥ 白名单强制：命中 forwardPackages → 放行（跳过语义闸）
+⑥ 命中 forwardKeywords → 放行（关键词命中即转发）
 ⑦ 语义闸（必要条件），满足其一才继续：
      · 常驻（FLAG_ONGOING_EVENT）
      · 带进度（EXTRA_PROGRESS_MAX > 0）
      · category ∈ {call, navigation, transport, progress, service, stopwatch}
      · 命中 valuePatterns（验证码/取件码/车牌/检票口…）
-⑧ 其余 → 放行
+⑧ 其余 → 拒绝
 ```
+
+**⑥⑦⑧ 是 2026-12-14 改过的**：以前 ⑥ 是「白名单 `forwardPackages` 无条件放行」，而
+`forwardKeywords` **在转发路径里根本没被调用**（死代码，只有没人用的 `RuleEngine.decide()`
+读它）。白名单的后果是「一次性消息也上岛」，同一个毛病露过两次：京东「评价提醒」、
+微信「老婆：嗯」。现在**所有 App 一视同仁**，`forwardPackages` 清空（键保留只为兼容旧文件，
+填了也不生效）。
 
 **为什么 ③ 必须有，而且不能只看 category**：Spotify 的 category 恰好是 `transport`，正落在 ⑦ 的「进行中」名单里 —— 2026-12-13 之前它每播一首就被我们转发一次，和系统媒体面板顶成两份。判据只能是 extras 里的 `android.mediaSession` / MediaStyle 模板。
 
