@@ -50,20 +50,25 @@ app/src/main/assets/rules.json   内置默认规则
 
 ```
 ① 每 App 手动开关（三态）
-     强制不上岛 → 直接拒绝（①②③④⑤ 全跳过）
+     强制不上岛 → 直接拒绝（后面全跳过）
      跟随规则   → 继续
 ② 规则排除：命中 skipPackages / skipKeywords → 拒绝
-③ 场景（scenes，见下节）：命中第一个「已开启且匹配」的场景
+③ 媒体播放（Spotify / 网易云 / YouTube Music 这类）→ 拒绝
+     判据：extras 里有 android.mediaSession，或 template 是 MediaStyle
+     理由：系统媒体面板本来就会把它挂进实时窗和锁屏播放器，我们再转发一份就重复了
+④ 场景（scenes，见下节）：命中第一个「已开启且匹配」的场景
      → 放行，并用这个场景的配色 / 超时 / 胶囊短文本 / 点击目标
-④ 手动强制上岛 → 放行（吃 ③ 的样式，如果 ③ 命中了）
-⑤ 白名单强制：命中 forwardPackages → 放行（跳过语义闸）
-⑥ 语义闸（必要条件），满足其一才继续：
+⑤ 手动强制上岛 → 放行（吃 ④ 的样式，如果 ④ 命中了）
+⑥ 白名单强制：命中 forwardPackages → 放行（跳过语义闸）
+⑦ 语义闸（必要条件），满足其一才继续：
      · 常驻（FLAG_ONGOING_EVENT）
      · 带进度（EXTRA_PROGRESS_MAX > 0）
      · category ∈ {call, navigation, transport, progress, service, stopwatch}
      · 命中 valuePatterns（验证码/取件码/车牌/检票口…）
-⑦ 其余 → 放行
+⑧ 其余 → 放行
 ```
+
+**为什么 ③ 必须有，而且不能只看 category**：Spotify 的 category 恰好是 `transport`，正落在 ⑦ 的「进行中」名单里 —— 2026-12-13 之前它每播一首就被我们转发一次，和系统媒体面板顶成两份。判据只能是 extras 里的 `android.mediaSession` / MediaStyle 模板。
 
 **为什么是这个顺序**：早先版本把规则放在最前面当必要条件，结果「不在白名单的 App 即使正在下载也不上岛」（Komi Store 踩过）。语义闸必须是**必要条件**而不是附加条件——这样任何 App 的进行中活动都能上岛，而同一个 App 里的聊天消息进不来。
 
