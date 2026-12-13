@@ -379,6 +379,17 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ---
 
+## 改这个仓库时的两个编译坑
+
+1. **`Notification.Action.Builder` 有两个重载**：`(Icon, CharSequence, PendingIntent)` 和
+   `(Int, CharSequence, PendingIntent)`。如果你把第一个参数写成 `a.icon ?: 某个图标`，
+   Kotlin 推断出来的类型**两边都不匹配** → `None of the following candidates is applicable`，
+   紧跟一条很有误导性的 `Unresolved reference 'build'`（那是前一个的下游症状）。
+   分两支写：有图标走 Icon 重载，没有走 Int 重载。0.9.5 就是这样白烧了一轮构建。
+2. **本机没有编译器**，所以「看起来能编」不算数：每次改动都要等 CI。CI 的失败日志用
+   `_ci_log.py <run_id>` 拉，**先看 `e: file` 还是 `UnknownPluginException`** —— 后者是插件解析
+   的偶发失败，直接 rerun，别查代码。
+
 ## 待办（按价值排序）
 
 0. **装在手机上的还是 0.9.3**（0.9.4 媒体跳过 / 0.9.5 按钮+去重都没上去：电脑侧下载在
