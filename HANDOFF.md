@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.9.6` / versionCode `34`（手机上同步为 `0.9.6`，用户经 Komi Store 更新） |
+| 当前版本 | `0.10.0` / versionCode `38`（**手机上是 `0.9.7`**；需要经 Komi 更新才拿到「白名单不再放行」的代码分支） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
