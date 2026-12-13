@@ -59,6 +59,18 @@ class BridgeListener : NotificationListenerService() {
             return
         }
 
+        // 同一个 App 已经有别的「实时窗」通知时，也不再接管它的其他通知。
+        //
+        // 为什么需要这条（2026-12-13 Komi Store 下载实测）：那个 App 同时有两条通知，
+        // 一条是它自己 promoted 的实时窗，另一条是普通的下载进度通知、**没带 PROMOTED_ONGOING**。
+        // 后一条被我们当成「带进度」转发了，结果同一件事在实时窗里出现两张卡。
+        // 判断依据是「这个包现在有没有活跃的 promoted 通知」，不靠时序 —— 上面的
+        // isPromotedOngoing() 只能看单条，够不到这种「同包另一条」的情况。
+        if (pkgHasPromotedNotification(pkg, sbnObj.id)) {
+            rememberDecision(prefs, pkg, title, RuleEngine.Decision(false, "这个 App 自己已经在用实时窗，不接管"))
+            return
+        }
+
         // 每个 App 的手动开关优先于规则：存在这个键就以它为准
         val override = if (prefs.contains(OVERRIDE_PREFIX + pkg)) {
             prefs.getBoolean(OVERRIDE_PREFIX + pkg, true)
@@ -136,6 +148,22 @@ class BridgeListener : NotificationListenerService() {
     @Suppress("NewApi")
     private fun isPromotedOngoing(n: Notification): Boolean =
         Build.VERSION.SDK_INT >= 36 && (n.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
+
+    /**
+     * 这个包里除了 [exceptId] 之外，有没有正在挂着 promoted 通知（即它已经在自己上岛）。
+     * 读不到活跃列表时按「没有」处理 —— 宁可多转发一次，也不要把所有通知都静默丢掉。
+     */
+    @Suppress("NewApi")
+    private fun pkgHasPromotedNotification(pkg: String, exceptId: Int): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return runCatching {
+            activeNotifications.orEmpty().any { other ->
+                other.packageName == pkg &&
+                    other.id != exceptId &&
+                    (other.notification.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
+            }
+        }.getOrDefault(false)
+    }
 
     /**
      * 是不是「媒体播放」通知（Spotify、网易云、YouTube Music 这类）。
