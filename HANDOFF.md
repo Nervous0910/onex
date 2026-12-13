@@ -339,9 +339,14 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 **几个改设备文件时的坑（都吃过）**：
 
 - `adb push` 会**保留源文件的 mtime** —— 所以文件 mtime 不等于「什么时候写进去的」，排查时别拿它当时间线。
+- **`am force-stop` 挡不住监听器重绑**：它一停，系统几秒内就把已授权的 NotificationListenerService 拉起来，
+  新进程按启动时的 prefs 加载，下一次写 prefs 就把你刚改的文件覆盖回去。**要改 prefs 必须先
+  `cmd notification disallow_listener`，再 force-stop，改完再 `allow_listener`**，并且改完要复查一遍。
+- **`input tap` 不一定能用**：2026-12-13 下午这台机器上 `keyevent` 正常、`tap` 完全无效（App 有焦点、
+  屏幕 Awake、坐标换算已核对过），换 App 内开关/按钮都不响应。所以别把「我用脚本点一下就行」当成方案，
+  需要点的时候让用户点，或者走 `run-as` 改数据。
 - SharedPreferences 的字符串有**两种写法**：`<string name="x" value="…"/>`（属性）和 `<string name="x">…</string>`（元素内容）。改写 prefs 的正则两种都要处理，否则「删掉了」其实是 0 处替换（`_prefs_drop.py` 现在两种都管）。
-- 改 prefs **必须先 `am force-stop`**：进程内存里的 prefs 会在下一次写入时把整份 XML 覆盖回去。改完记得重绑监听器。
-- 12 MB 的 APK 经代理下载速度会在 **866 KB/s 和 10 KB/s 之间剧烈波动**（2026-12-13 早上 vs 下午各测一次）。卡住时用 `Range` 续传（`_dl_resume.py`），别整包重下。
+- 12 MB 的 APK 经代理下载速度会在 **866 KB/s 和 10 KB/s 之间剧烈波动**（2026-12-13 早上 vs 下午各测一次）。卡住时用 `Range` 续传（`_dl_resume.py` 或 `_dl_until_done.py`），别整包重下；实测断点续传能熬过多次 `TimeoutError` / `WinError 10054`。
 
 ## 已知限制（不要浪费时间重试）
 
