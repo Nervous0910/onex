@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "progressStyle": false,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [
@@ -55,11 +55,8 @@
     "蓝牙",
     "已断开",
     "截图已保存",
-    "正在下载",
     "更新完成",
     "安装完成",
-    "正在播放",
-    "已暂停",
     "清理完成",
     "安全扫描"
   ],
@@ -136,7 +133,9 @@
       "id": "call",
       "name": "通话",
       "on": true,
-      "categories": ["call"],
+      "categories": [
+        "call"
+      ],
       "shortTextPatterns": [
         "通话中|来电|正在通话|通话结束",
         "\\d+\\s*分钟|\\d+\\s*秒"
@@ -149,7 +148,9 @@
       "id": "nav",
       "name": "导航",
       "on": true,
-      "categories": ["navigation"],
+      "categories": [
+        "navigation"
+      ],
       "shortTextPatterns": [
         "\\d+(?:\\.\\d+)?\\s*(?:公里|千米|米)",
         "\\d+\\s*分钟",
@@ -165,13 +166,19 @@
       "on": true,
       "progress": true,
       "shortTextPatterns": [
+        "已暂停|等待下载",
         "\\d+\\s*%",
         "\\d+(?:\\.\\d+)?\\s*(?:MB|GB|M|G)",
         "下载中|安装中|更新中|正在下载"
       ],
       "color": "#E67E22",
       "timeoutMinutes": 30,
-      "click": "source"
+      "click": "source",
+      "keywords": [
+        "下载已暂停",
+        "下载暂停",
+        "等待下载"
+      ]
     }
   ]
 }

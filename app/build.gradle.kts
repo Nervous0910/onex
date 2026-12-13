@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -15,8 +15,8 @@ android {
         applicationId = "com.ljf.onex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 35
-        versionName = "0.9.7"
+        versionCode = 36
+        versionName = "0.9.8"
     }
 
     buildFeatures {
