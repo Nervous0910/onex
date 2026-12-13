@@ -124,6 +124,10 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 
 **教训**：删掉一个"降噪"能力时，要连带清掉它留下的关键词，否则它们在新的机制下变成纯误伤。
 
+**已由用户实测确认**（2026-12-13 18:38）：下载「继续」再「暂停」后，胶囊保留、按钮变「继续」。
+⚠️ 但设备侧 `decision_history` 里**没抓到那一条**：环只有 40 条，被 Karing 每秒一条的「跳过包名」
+刷掉了。所以判定历史要加去重（同包 + 同理由 60 秒内只记一条），否则永远只看得到最吵的那个 App。
+
 ### 规则 v4（2026-12-13）
 
 `skipPackages` 加了 `com.microsoft.appmanager`（连接至 Windows）。依据不是猜的：`notifications.jsonl`
