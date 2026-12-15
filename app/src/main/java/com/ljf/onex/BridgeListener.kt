@@ -6,8 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -438,10 +442,33 @@ class BridgeListener : NotificationListenerService() {
             val canvas = Canvas(bmp)
             d.setBounds(0, 0, canvas.width, canvas.height)
             d.draw(canvas)
-            Icon.createWithBitmap(bmp)
+            Icon.createWithBitmap(circleOf(bmp))
         }.getOrNull()
         synchronized(iconCache) { iconCache[pkg] = result }
         return result
+    }
+
+    /**
+     * 把应用图标裁成正圆（用户 2026-12-15 要求：胶囊里的应用图标要圆形，
+     * 弧度与实时窗胶囊两端的半圆对上）。
+     *
+     * 用 BitmapShader 把原图铺进 drawCircle：圆外自然透明、抗锯齿。
+     * 非正方形图标按短边居中裁剪。
+     */
+    private fun circleOf(src: Bitmap): Bitmap {
+        val s = minOf(src.width, src.height)
+        val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        if (src.width != src.height) {
+            val m = Matrix()
+            m.setTranslate((s - src.width) / 2f, (s - src.height) / 2f)
+            shader.setLocalMatrix(m)
+        }
+        paint.shader = shader
+        canvas.drawCircle(s / 2f, s / 2f, s / 2f, paint)
+        return out
     }
 
     /** 图标主色缓存：pkg -> ARGB；0 表示这个包取不到主色 */
