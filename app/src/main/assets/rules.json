@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "progressStyle": false,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -124,6 +124,21 @@
       "click": "source"
     },
     {
+      "id": "call",
+      "name": "通话",
+      "on": true,
+      "categories": [
+        "call"
+      ],
+      "shortTextPatterns": [
+        "通话中|来电|正在通话|通话结束",
+        "\\d+\\s*分钟|\\d+\\s*秒"
+      ],
+      "color": "#2ECC71",
+      "timeoutMinutes": 60,
+      "click": "source"
+    },
+    {
       "id": "nav",
       "name": "导航",
       "on": true,
@@ -161,5 +176,5 @@
     }
   ],
   "note7": "forwardPackages 已于 2026-12-14 清空：白名单原来是「无条件放行」，导致京东评价提醒、微信「老婆：嗯」这类一次性消息也上了岛。现在所有 App 一视同仁，只要满足其一就上岛：命中场景 / 命中 forwardKeywords / 通过语义闸（常驻、带进度、通话导航等类别、或命中 valuePatterns）。这个键保留只为兼容旧文件，填了也不再生效。 原来这份名单里的 12 个包：com.sankuai.meituan, com.sankuai.meituan.takeoutnew, com.lucky.luckyclient, com.taobao.taobao, com.jingdong.app.mall, com.xunmeng.pinduoduo, com.eg.android.AlipayGphone, com.tencent.mm, com.autonavi.minimap, com.baidu.BaiduMap, com.tencent.map, com.sdu.didi.psnger",
-  "note8": "0.10.4 起系统电话（com.samsung.android.incallui / com.android.incallui）的 category=call 通知由代码直接跳过，交还给系统自带的实时窗（三星的设置里没有可关的开关，只能在 App 侧让路）。所以 scenes 里没有「通话」场景了 —— 不是漏了。微信/WhatsApp 的语音通话如果带 call 类别，不在那两个包里，仍会正常走场景/语义闸。"
+  "note8": "系统电话（com.samsung.android.incallui / com.android.incallui）的 category=call 通知在代码里直接跳过，交还给系统自带的实时窗（三星设置里没有可关的开关，只能在 App 侧让路）。但「通话」场景**保留**：微信等第三方的语音通话也带 call 类别，它们没有系统自带的实时窗，要靠这个场景上岛（配色/短文本/超时）。系统电话的通知在进入场景判定之前就被跳过了，所以不会互抢。"
 }
