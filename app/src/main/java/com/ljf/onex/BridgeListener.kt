@@ -34,6 +34,9 @@ class BridgeListener : NotificationListenerService() {
         val pkg = sbnObj.packageName ?: return
         // 自己发出去的转发通知会被自己再收到一次，直接忽略，否则会把自己写的判定结果冲掉
         if (pkg == SELF_PKG) return
+        // 同一个通知被系统投递了两次（2026-12-15 实测：监听器被绑了两份，每条都进两遍）：
+        // 只处理一次，否则统计翻倍、判定历史每条都是双份。
+        if (isDuplicateDelivery(sbnObj)) return
         val n = sbnObj.notification ?: return
         val extras = n.extras ?: return
 
@@ -210,6 +213,28 @@ class BridgeListener : NotificationListenerService() {
         return true
     }
 
+    /**
+     * 同一条通知是否已经在 2 秒内处理过。
+     *
+     * 系统在监听器被绑定多份时会**把同一条通知投递多次**（2026-12-15 在这台机器上实测到
+     * 两个 `INotificationListener$Stub$Proxy`，判定历史里每条都出现两次、同一毫秒）。
+     * 按 "包名|id|postTime" 认同一事件：应用真要更新内容会重新 post、拿到新的 postTime，
+     * 所以不会把正常的连续刷新误判成重复。
+     */
+    private fun isDuplicateDelivery(sbn: StatusBarNotification): Boolean {
+        val key = (sbn.packageName ?: "") + "|" + sbn.id + "|" + sbn.postTime
+        val now = System.currentTimeMillis()
+        synchronized(recentDeliveries) {
+            val last = recentDeliveries[key]
+            if (last != null && now - last < 2000L) return true
+            recentDeliveries[key] = now
+            if (recentDeliveries.size > 256) {
+                recentDeliveries.entries.removeAll { now - it.value > 5000L }
+            }
+        }
+        return false
+    }
+
     /** 把最近一次判定结果存下来，供界面显示，排查规则用 */
     private fun rememberDecision(
         prefs: android.content.SharedPreferences,
@@ -219,17 +244,27 @@ class BridgeListener : NotificationListenerService() {
     ) {
         // 判定历史（最近 40 条）。界面只显示最新一条，看不到「刚才那几次为什么不转」——
         // 2026-12-13 排查「暂停后按钮不更新」时卡在这里：源通知在更新，而判定过程没有痕迹。
-        val line = System.currentTimeMillis().toString() + "|" + pkg + "|" +
-            title.take(24) + "|" + decision.reason
-        val history = (prefs.getString(KEY_HISTORY, "").orEmpty()
-            .split("\n")
-            .filter { it.isNotBlank() } + line).takeLast(40).joinToString("\n")
+        //
+        // 2026-12-15 补：同包 + 同标题 + 同理由在 60 秒内只记一条。
+        // 否则 Karing 每秒一条的「跳过包名」会把整个环刷满，真正要看的（用户刚试的那条）根本留不下。
+        val now = System.currentTimeMillis()
+        val line = now.toString() + "|" + pkg + "|" + title.take(24) + "|" + decision.reason
+        val key = "$pkg|${title.take(24)}|${decision.reason}"
+        val lines = prefs.getString(KEY_HISTORY, "").orEmpty().split("\n").filter { it.isNotBlank() }
+        val last = lines.lastOrNull().orEmpty()
+        val repeat = last.substringAfter("|", "") == key &&
+            now - (last.substringBefore("|").toLongOrNull() ?: 0L) < 60_000L
+        val history = if (repeat) {
+            prefs.getString(KEY_HISTORY, "").orEmpty()
+        } else {
+            (lines + line).takeLast(40).joinToString("\n")
+        }
 
         prefs.edit()
             .putString(KEY_LAST_PKG, pkg)
             .putString(KEY_LAST_TITLE, title.take(60))
             .putString(KEY_LAST_RESULT, (if (decision.forward) "转发 · " else "不转发 · ") + decision.reason)
-            .putLong(KEY_LAST_TS, System.currentTimeMillis())
+            .putLong(KEY_LAST_TS, now)
             .putString(KEY_HISTORY, history)
             .apply()
     }
@@ -307,6 +342,9 @@ class BridgeListener : NotificationListenerService() {
         const val KEY_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
 
         private val recentRecords = HashMap<String, Long>()
+
+        /** 去重用：key = 包名|id|postTime，value = 上次处理它的时刻 */
+        private val recentDeliveries = HashMap<String, Long>()
 
         /** 系统认为「正在进行」的通知类别 */
         private val ONGOING_CATEGORIES = setOf(
