@@ -444,6 +444,92 @@ class BridgeListener : NotificationListenerService() {
         return result
     }
 
+    /** 图标主色缓存：pkg -> ARGB；0 表示这个包取不到主色 */
+    private val iconColorCache = HashMap<String, Int>()
+
+    /**
+     * 从 App 图标里取一个代表色（用户 2026-12-15 要求：胶囊颜色跟着 App 图标走，不再写死）。
+     *
+     * 做法很朴素但照顾了白底图标和黑白图标：
+     *   1. 把图标画成 48×48 位图，逐像素采样
+     *   2. 丢掉透明像素和接近纯白的（白底不是「图标的颜色」）
+     *   3. 按 4 位/通道量化成色格，统计每格的像素数
+     *   4. 优先选「饱和度高（≥0.25）且像素最多」的色格；黑白图标没有这种格子，
+     *      就退回「不透明像素里最多的那一格」；一个都取不到返回 null（上层退回源通知颜色）
+     */
+    private fun iconColorOf(pkg: String): Int? {
+        synchronized(iconColorCache) {
+            if (iconColorCache.containsKey(pkg)) {
+                val v = iconColorCache[pkg] ?: 0
+                return if (v == 0) null else v
+            }
+        }
+        val result = runCatching {
+            val d = packageManager.getApplicationIcon(pkg)
+            val bmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            d.setBounds(0, 0, bmp.width, bmp.height)
+            d.draw(c)
+            dominantColorOf(bmp)
+        }.getOrNull()
+        synchronized(iconColorCache) { iconColorCache[pkg] = result ?: 0 }
+        return result
+    }
+
+    private fun dominantColorOf(bmp: Bitmap): Int? {
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w * h)
+        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+        class Acc { var n = 0; var sr = 0; var sg = 0; var sb = 0 }
+        val cells = HashMap<Int, Acc>()
+        for (p in pixels) {
+            val a = (p ushr 24) and 0xFF
+            if (a < 128) continue
+            val r = (p ushr 16) and 0xFF
+            val g = (p ushr 8) and 0xFF
+            val b = p and 0xFF
+            val mx = maxOf(r, g, b)
+            val mn = minOf(r, g, b)
+            val sat = if (mx == 0) 0f else (mx - mn).toFloat() / mx
+            val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+            if (lum > 0.94f && sat < 0.12f) continue
+            val key = ((r and 0xF0) shl 16) or ((g and 0xF0) shl 8) or (b and 0xF0)
+            val acc = cells.getOrPut(key) { Acc() }
+            acc.n++
+            acc.sr += r
+            acc.sg += g
+            acc.sb += b
+        }
+        if (cells.isEmpty()) return null
+        var bestSat: Int? = null
+        var bestSatN = 0
+        var bestAny: Int? = null
+        var bestAnyN = 0
+        for ((key, acc) in cells) {
+            val r = acc.sr / acc.n
+            val g = acc.sg / acc.n
+            val b = acc.sb / acc.n
+            val mx = maxOf(r, g, b)
+            val mn = minOf(r, g, b)
+            val sat = if (mx == 0) 0f else (mx - mn).toFloat() / mx
+            if (acc.n > bestAnyN) {
+                bestAnyN = acc.n
+                bestAny = key
+            }
+            if (sat >= 0.25f && acc.n > bestSatN) {
+                bestSatN = acc.n
+                bestSat = key
+            }
+        }
+        val pick = bestSat ?: bestAny ?: return null
+        val acc = cells[pick] ?: return null
+        return (0xFF shl 24) or
+            ((acc.sr / acc.n) shl 16) or
+            ((acc.sg / acc.n) shl 8) or
+            (acc.sb / acc.n)
+    }
+
     @Suppress("NewApi")
     private fun forward(
         sbn: StatusBarNotification,
@@ -493,7 +579,8 @@ class BridgeListener : NotificationListenerService() {
         e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.takeIf { it.isNotEmpty() }?.let { builder.setSubText(it.toString()) }
         if (n.`when` > 0L) builder.setWhen(n.`when`)
         // 场景配色优先；没指定就沿用源通知的颜色，两者都没有就不设
-        val color = sceneColorOf(scene) ?: n.color.takeIf { it != 0 }
+        // 颜色优先级：场景显式指定的 color > App 图标主色（动态）> 源通知自带的颜色
+        val color = sceneColorOf(scene) ?: iconColorOf(pkg) ?: n.color.takeIf { it != 0 }
         if (color != null) builder.setColor(color)
         n.category?.let { builder.setCategory(it) }
 
