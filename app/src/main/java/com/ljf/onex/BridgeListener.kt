@@ -246,19 +246,21 @@ class BridgeListener : NotificationListenerService() {
         // 2026-12-13 排查「暂停后按钮不更新」时卡在这里：源通知在更新，而判定过程没有痕迹。
         //
         // 2026-12-15 补：同包 + 同理由 60 秒内只记一条。
-        // 注意**不能带标题**去重：Karing 的标题每秒都在变（↑ 0 B/s… ↔ ↓ 63 B/s…），
-        // 带标题就只能折叠连续同标题的，实际几乎折不掉（0.10.1 实测这样）。
-        // 环只有 40 条，被每秒一条刷满后，真正要看的（用户刚试的那条）就留不下。
+        // 两个坑都是实测踩出来的：
+        //   · 不能带标题去重：Karing 的标题每秒在变（↑ 0 B/s… ↔ ↓ 63 B/s…），折不掉（0.10.1）
+        //   · 不能只跟上一条比：Karing 和其他 App 交错到达（karing、incallui、karing），
+        //     中间插一条别人的，Karing 就又进来了（0.10.2 实测仍然刷屏）
+        // 所以扫**整个环**：任意位置只要有同包同理由且 60 秒内的，就不追加。
         val now = System.currentTimeMillis()
         val line = now.toString() + "|" + pkg + "|" + title.take(24) + "|" + decision.reason
         val lines = prefs.getString(KEY_HISTORY, "").orEmpty().split("\n").filter { it.isNotBlank() }
-        val last = lines.lastOrNull().orEmpty()
-        val lastParts = last.split("|")
-        val lastPkg = lastParts.getOrNull(1).orEmpty()
-        val lastReason = lastParts.lastOrNull().orEmpty()
-        val lastTs = lastParts.firstOrNull()?.toLongOrNull() ?: 0L
-        val repeat = lastPkg == pkg && lastReason == decision.reason && now - lastTs < 60_000L
-        val history = if (repeat) {
+        val recentSame = lines.any { l ->
+            val parts = l.split("|")
+            parts.getOrNull(1).orEmpty() == pkg &&
+                parts.lastOrNull().orEmpty() == decision.reason &&
+                now - (parts.firstOrNull()?.toLongOrNull() ?: 0L) < 60_000L
+        }
+        val history = if (recentSame) {
             prefs.getString(KEY_HISTORY, "").orEmpty()
         } else {
             (lines + line).takeLast(40).joinToString("\n")
