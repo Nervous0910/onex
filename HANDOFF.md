@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.1` / versionCode `39`（手机上是 `0.10.0` → 0.10.1 才能拿到代码级投递去重） |
+| 当前版本 | `0.10.3` / versionCode `41`（手机上是 `0.10.2`，0.10.3 待更新——只影响判定历史诊断） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -160,11 +160,14 @@ cmd notification allow_listener com.ljf.onex/com.ljf.onex.BridgeListener
 **先 disallow**。清完实测 `Stub$Proxy` 只剩 1 个、`decision_history` 40 条全不重复。
 **不要再在已授权的情况下重复 `allow_listener`**（怀疑那就是双绑定的来源）。
 
-**代码兜底（0.10.1）**，这样绑定再出岔子也不会翻倍：
+**代码兜底（0.10.1 起）**，这样绑定再出岔子也不会翻倍：
 
 - `isDuplicateDelivery(sbn)`：按 `包名|id|postTime` 2 秒内只处理一次；应用真更新会重新 post、
   postTime 变，不误杀正常刷新
-- `rememberDecision`：判定历史 同包 + 同标题 + 同理由 60 秒内只记一条（最新判定那行仍每次更新）
+- `rememberDecision`：判定历史 同包 + 同理由 60 秒内只记一条（最新判定那行仍每次更新）。
+  **两个坑都踩过**：① 带标题去重折不掉（Karing 标题每秒变，0.10.1 实测）；② 只跟"上一条"比
+  也折不掉（Karing 与 incallui 交错到达：karing → incallui → karing，中间插一条就又进来，
+  0.10.2 实测仍刷屏）。0.10.3 改成**扫整个环**：任意位置有同包同理由且 60 秒内就不追加。
 
 ### 规则 v4（2026-12-13）
 
@@ -454,8 +457,8 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 0. **装 0.10.1**（2026-12-15 已构建；电脑侧下载 12.9 MB 仍可能很慢，可等后台续传或 Komi Store）。
    它带代码级投递去重 + 判定历史去重；设备上双绑定已清到 1。
-1. **真机验 0.10.0 的结构改动**（规则镜像过了，真机还没验）：
-   微信普通聊天 → 应不上岛；验证码 / 外卖骑手 / 快递取件码 / 来电 → 应照常上岛。
+1. **真机验 0.10.0 的结构改动**：微信聊天**已由用户确认不上岛**（2026-12-15）；
+   验证码 / 物流 样本不足、**尚未确认**（场景 通话 已从历史看到命中：incallui → 场景：通话）。
    0.10.1 起 `decision_history` 同理由 60 秒只记一条，验完直接看环即可。
 2. **外观增强：大图标 / 大图透传**（用户 2026-12-13 想要"像 Spotify"里唯一能做的一项；约 1 小时墙钟）。
    SystemUI 的媒体模板（模糊封面 / 时间轴 / 传输控件）做不到；伪装媒体会话会抢系统媒体面板，不做。
