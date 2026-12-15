@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.0` / versionCode `38`（**手机上是 `0.9.7`**；需要经 Komi 更新才拿到「白名单不再放行」的代码分支） |
+| 当前版本 | `0.10.1` / versionCode `39`（手机上是 `0.10.0` → 0.10.1 才能拿到代码级投递去重） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -133,6 +133,38 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 **已由用户实测确认**（2026-12-13 18:38）：下载「继续」再「暂停」后，胶囊保留、按钮变「继续」。
 ⚠️ 但设备侧 `decision_history` 里**没抓到那一条**：环只有 40 条，被 Karing 每秒一条的「跳过包名」
 刷掉了。所以判定历史要加去重（同包 + 同理由 60 秒内只记一条），否则永远只看得到最吵的那个 App。
+（0.10.1 已加，见下节。）
+
+### 监听器被绑了**两份**：每个通知进两遍（2026-12-15 发现 + 0.10.1 修）
+
+`dumpsys notification --noredact` 里出现过**两个不同代理对象**：
+
+```
+ComponentInfo{com.ljf.onex/com.ljf.onex.BridgeListener} (user 0): ...INotificationListener$Stub$Proxy@938f280
+ComponentInfo{com.ljf.onex/com.ljf.onex.BridgeListener} (user 0): ...INotificationListener$Stub$Proxy@62270b9
+```
+
+后果（都实测到）：`decision_history` 每条**出现两次、同一毫秒**；`SceneStats` **翻倍**
+（近 24h 解出 下载 618 / 通话 20 / 导航 8 ⇒ 实际约一半）。
+
+**清法（顺序重要）**：
+
+```
+cmd notification disallow_listener com.ljf.onex/com.ljf.onex.BridgeListener
+am force-stop com.ljf.onex
+run-as com.ljf.onex rm -f shared_prefs/onex_scene_stats.xml     # 顺手重置被翻倍的统计
+cmd notification allow_listener com.ljf.onex/com.ljf.onex.BridgeListener
+```
+
+只用 `am force-stop` + `allow_listener` 不够，`allow_listener` 自己也不清旧的连接；必须
+**先 disallow**。清完实测 `Stub$Proxy` 只剩 1 个、`decision_history` 40 条全不重复。
+**不要再在已授权的情况下重复 `allow_listener`**（怀疑那就是双绑定的来源）。
+
+**代码兜底（0.10.1）**，这样绑定再出岔子也不会翻倍：
+
+- `isDuplicateDelivery(sbn)`：按 `包名|id|postTime` 2 秒内只处理一次；应用真更新会重新 post、
+  postTime 变，不误杀正常刷新
+- `rememberDecision`：判定历史 同包 + 同标题 + 同理由 60 秒内只记一条（最新判定那行仍每次更新）
 
 ### 规则 v4（2026-12-13）
 
@@ -420,27 +452,20 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 待办（按价值排序）
 
-0. ~~装机~~ 已完成：手机为 0.9.6，电脑侧下载在本机网络下不可用（0 字节 / TLS 握手超时），
-   **实际可行的更新路径是手机端 Komi Store**（0.9.3 / 0.9.6 都是用户这样更的）。
-1. **外观增强（用户 2026-12-13 想要"像 Spotify 那种样式"）** —— 已明确告知做不到的部分：
-   模糊封面背景 / 时间轴 / 传输控件是 SystemUI 的**媒体模板**，普通通知拿不到；伪装成媒体会话会
-   抢系统媒体面板、顶掉真音乐。**能做的只剩：大图标 / 大图透传**（源通知有 largeIcon 或
-   EXTRA_PICTURE 时），约 1 小时墙钟；注意历史上同时设 smallIcon+largeIcon 会让胶囊左右各一个图标，
-   所以要按「源有独立大图才设」来条件化。
-2. **一通真实来电后的三件事**（0.9.5+ 记录里有 `actions`/`flags`）：
-   ① 记录里 `actions` 有几个、`creator` 是谁（**已测：InCallUI 只有 1 个「挂断」**）；
-   ② 系统实际显示几个（上限未数过）；
-   ③ 点一下能否生效（PendingIntent 转发布后的可用性，仍未验证）。
-3. **验 `progressStyle` 这条路**（0.9.0 已实现、默认关、**没在真机验过**）
-   打开 `rules.json` 的 `"progressStyle": true`，让一条带进度的通知（下载/安装）上岛，
-   看进度条是否正常。不行就保持关 —— 关着完全不影响别的功能。
-2. **拿统计砍场景**：等「近 24 小时命中」攒几天数据，把一直是 0 的场景删掉。
-   这是唯一能让场景表由数据而不是直觉决定的手段。
-3. **仍未真机验证过的分支**（都能配、逻辑上过但没实测）：
-   场景 `click` 设成 `app` / `url`、`categories` 匹配（通话/导航真实通知）、
-   `progress` 匹配（真实下载通知）。
-4. 超时时长外置成 rules 的全局字段（现在只有场景能各自覆盖，没场景时还是 30 分钟）
-5. **应用图标** —— 用户 2026-12-13 明确说「先搁置，不重要」。
+0. **装 0.10.1**（2026-12-15 已构建；电脑侧下载 12.9 MB 仍可能很慢，可等后台续传或 Komi Store）。
+   它带代码级投递去重 + 判定历史去重；设备上双绑定已清到 1。
+1. **真机验 0.10.0 的结构改动**（规则镜像过了，真机还没验）：
+   微信普通聊天 → 应不上岛；验证码 / 外卖骑手 / 快递取件码 / 来电 → 应照常上岛。
+   0.10.1 起 `decision_history` 同理由 60 秒只记一条，验完直接看环即可。
+2. **外观增强：大图标 / 大图透传**（用户 2026-12-13 想要"像 Spotify"里唯一能做的一项；约 1 小时墙钟）。
+   SystemUI 的媒体模板（模糊封面 / 时间轴 / 传输控件）做不到；伪装媒体会话会抢系统媒体面板，不做。
+3. **验 `progressStyle`**（0.9.0 已实现、默认关、没在真机验过）：改 `rules.json` 的 `progressStyle: true`，
+   让一条带进度的通知上岛看效果；不行就保持关。
+4. **拿统计砍场景**：统计已重置（双绑定时期翻倍）；等攒几天，把一直 0 的场景删掉。
+5. **仍未真机验证过的分支**：场景 `click: app/url`；`categories` 匹配；通话按钮的 `PendingIntent`
+   转发布后能不能点（InCallUI `actions=1` 已测；能否点击未验）。
+6. 超时时长外置成 rules 全局字段（现在只有场景能各自覆盖，没场景时还是 30 分钟）。
+7. **应用图标** —— 用户 2026-12-13 说先搁置。
 
 ---
 
