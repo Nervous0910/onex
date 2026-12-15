@@ -110,6 +110,7 @@ class BridgeListener : NotificationListenerService() {
                 when {
                     skip != null -> RuleEngine.Decision(false, skip)
                     isMediaNotification(n) -> RuleEngine.Decision(false, "媒体播放：系统面板已有原生实时窗，不接管")
+                    isNativeCallNotification(pkg, n) -> RuleEngine.Decision(false, "通话：系统自带实时窗，不接管")
                     scene != null -> RuleEngine.Decision(true, "场景：" + scene.name)
                     override == true -> RuleEngine.Decision(true, "手动开启")
                     keywordHit != null -> RuleEngine.Decision(true, "转发关键词：" + keywordHit)
@@ -196,6 +197,16 @@ class BridgeListener : NotificationListenerService() {
         val template = runCatching { e.getString(Notification.EXTRA_TEMPLATE) }.getOrNull().orEmpty()
         return template.contains("MediaStyle")
     }
+
+    /**
+     * 系统电话自带的实时窗（三星的「正在通话」）。用户 2026-12-15 定了：**交还给系统**，
+     * 我们不再转发、也不用复制它（三星这个开关没给用户，只能在 App 侧让路）。
+     *
+     * 为什么限定包名而不是一律跳过 category=call：微信 / WhatsApp 的语音通话也可能带
+     * call 类别，它们没有系统自带的实时窗，全跳过就没人显示了。
+     */
+    private fun isNativeCallNotification(pkg: String, n: Notification): Boolean =
+        n.category == Notification.CATEGORY_CALL && pkg in NATIVE_CALL_PACKAGES
 
     /** 记录限流：同一 key 在窗口内只放行一次 */
     private fun shouldRecord(pkg: String, title: String): Boolean {
@@ -360,6 +371,12 @@ class BridgeListener : NotificationListenerService() {
             Notification.CATEGORY_PROGRESS,
             Notification.CATEGORY_SERVICE,
             Notification.CATEGORY_STOPWATCH
+        )
+
+        /** 系统电话/通话界面：它们的 category=call 通知已由系统自带实时窗接管 */
+        private val NATIVE_CALL_PACKAGES = setOf(
+            "com.samsung.android.incallui",
+            "com.android.incallui"
         )
 
         /** 当前正在转发谁的通知；原通知被撤时用来判断要不要收掉胶囊 */
