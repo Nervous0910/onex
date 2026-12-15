@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.5` / versionCode `43`（手机上是 `0.10.2`，规则已热推到 v9；0.10.4 起才有「系统电话跳过」的代码，需 Komi 更新） |
+| 当前版本 | `0.10.8` / versionCode `46`（手机上是 `0.10.7`，图标圆化在 0.10.7、largeIcon 实验在 0.10.8） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -437,6 +437,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | 胶囊按钮 | 0.9.5 起**照搬源通知的全部按钮**（以前 `firstOrNull()` 只留第一个，来电就只剩「挂断」）。不自己设上限：源通知最多 5 个，能显示几个由系统定 |
 | 通话想加「静音/扬声器/录音」 | **做不到，源头就没有**。2026-12-13 通话中实测：`com.samsung.android.incallui` 的 `Ongoing_call` 通知 `actions=1`，唯一那个是「挂断」（`creator=com.samsung.android.incallui`，intent 可解析）。要自己实现静音/扬声器得用 `InCallService`（`setMute`/`setAudioRoute`），前提是 App 成为**默认电话应用** —— 那是把 onex 变成拨号器，不是桥接该干的事 |
 | 系统电话的通话实时窗 | 2026-12-15 起**交还给系统**（用户决定）：三星「实时窗」设置里没有可关的开关（实时通知应用列表无「通话」；实时窗页只有 实时通知/即时简报/当前模式/免打扰/手电筒…），所以代码把 `com.samsung.android.incallui` / `com.android.incallui` 的 `category=call` 通知直接跳过，理由「通话：系统自带实时窗，不接管」。**只限定这两个包** —— 微信/WhatsApp 等第三方语音通话仍走「通话」场景（规则 v9 保留该场景） |
+| 胶囊图标形状 | 0.10.7 起把 App 图标用 `BitmapShader+drawCircle` 裁成正圆当 `smallIcon`。实测（用户截图放大）：**收起胶囊是圆的 ✓**（且底色 = 图标主色）；**展开卡片仍是圆角方** —— 显示的是我们的 smallIcon 内容（高德图案而非 onex 图标），所以是 SystemUI 在展开态套了它自己的圆角方容器。0.10.8 做了实验：同时设 `largeIcon`（同一圆图），看展开卡片是否改用它 |
 | 同一个 App 两张卡 | 0.9.6 修：转发前用 `activeNotifications` 查同包是否已有 promoted 通知，有就整包不接管。起因：Komi Store 同时挂两条通知，非 promoted 那条被当成「带进度」转了 |
 | 按钮能不能点 | **未验证**。那是 InCallUI 的 `PendingIntent`，第三方重新发布后是否可执行要真机试。0.9.5 起记录里会写每个按钮的标题 / 有没有 intent / `creatorPackage`，下次来电直接看记录+点一下就知道 |
 | 标题正文重复 | 0.9.5 起，源通知 title == text 时正文留空（来电实测两者都是「中国联通」），不再把胶囊第二行拿去重复 |
