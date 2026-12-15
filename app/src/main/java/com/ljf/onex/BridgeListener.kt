@@ -651,6 +651,10 @@ class BridgeListener : NotificationListenerService() {
         // 之前同时设了 largeIcon，结果左右各出现一个同样的图标。
         val appIcon = iconOf(pkg)
         builder.setSmallIcon(appIcon ?: Icon.createWithResource(this, android.R.drawable.stat_notify_sync))
+        // 实验（0.10.8）：展开的实时窗卡片把 smallIcon 套进了它自己的圆角方容器（用户 2026-12-15
+        // 截图：收起是圆的、展开还是圆角方）。同时设 largeIcon（同一个圆形 bitmap）看展开卡片
+        // 会不会改用它 —— 历史 0.7 时代这样做会导致胶囊左右各一个图标，那是旧布局，这次实测。
+        if (appIcon != null) builder.setLargeIcon(appIcon)
 
         // 点击去向：场景指定优先（"app" 打开应用首页，"url" 打开某个网页），
         // 其余情况直接复用原通知的点击意图：点胶囊就跳到那个 App 的具体页面
