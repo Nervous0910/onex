@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.9` / versionCode `47`（手机上是 `0.10.8`，需更新去掉 largeIcon 多出来的图标；图标圆化 0.10.7 起） |
+| 当前版本 | `0.10.11` / versionCode `49`（手机上是 `0.10.9`，规则已热推到 v12） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -112,6 +112,14 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v12（2026-12-17）：打车词搬去「导航」+ 场景顺序改了
+
+- `delivery.keywords` 去掉 `行程中` / `司机已接单` → 放进 `nav.keywords`（nav 原本只有 `categories: [navigation]`）
+- **场景顺序改为 `code → nav → delivery → call → download`** —— 因为 delivery 里还留着通用的 `已接单`，
+  `司机已接单` 也会被它命中（v11 演练确认），必须让 nav 先匹配；`骑手已接单` 不含 nav 的两个词，照常落回 delivery
+- `skipKeywords` += `招募` / `招聘`（`骑手` 单独作关键词会吃「骑手招募」这类营销词）
+- 用户决定：**只保留强状态**（骑手已接单/配送中等），不加「出餐 / 配送进度 / 超时」
 
 ### 规则 v5（2026-12-13 晚）：删掉「媒体时代」的降噪词
 
