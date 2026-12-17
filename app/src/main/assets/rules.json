@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "progressStyle": false,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -96,6 +96,25 @@
       "click": "source"
     },
     {
+      "id": "nav",
+      "name": "导航",
+      "on": true,
+      "categories": [
+        "navigation"
+      ],
+      "shortTextPatterns": [
+        "\\d+(?:\\.\\d+)?\\s*(?:公里|千米|米)",
+        "\\d+\\s*分钟",
+        "导航中|行驶中|步行导航|骑行导航"
+      ],
+      "timeoutMinutes": 60,
+      "click": "source",
+      "keywords": [
+        "行程中",
+        "司机已接单"
+      ]
+    },
+    {
       "id": "delivery",
       "name": "外卖 / 快递",
       "on": true,
@@ -136,25 +155,6 @@
       "click": "source"
     },
     {
-      "id": "nav",
-      "name": "导航",
-      "on": true,
-      "categories": [
-        "navigation"
-      ],
-      "shortTextPatterns": [
-        "\\d+(?:\\.\\d+)?\\s*(?:公里|千米|米)",
-        "\\d+\\s*分钟",
-        "导航中|行驶中|步行导航|骑行导航"
-      ],
-      "timeoutMinutes": 60,
-      "click": "source",
-      "keywords": [
-        "行程中",
-        "司机已接单"
-      ]
-    },
-    {
       "id": "download",
       "name": "下载 / 安装",
       "on": true,
@@ -177,5 +177,5 @@
   "note7": "forwardPackages 已于 2026-12-14 清空：白名单原来是「无条件放行」，导致京东评价提醒、微信「老婆：嗯」这类一次性消息也上了岛。现在所有 App 一视同仁，只要满足其一就上岛：命中场景 / 命中 forwardKeywords / 通过语义闸（常驻、带进度、通话导航等类别、或命中 valuePatterns）。这个键保留只为兼容旧文件，填了也不再生效。 原来这份名单里的 12 个包：com.sankuai.meituan, com.sankuai.meituan.takeoutnew, com.lucky.luckyclient, com.taobao.taobao, com.jingdong.app.mall, com.xunmeng.pinduoduo, com.eg.android.AlipayGphone, com.tencent.mm, com.autonavi.minimap, com.baidu.BaiduMap, com.tencent.map, com.sdu.didi.psnger",
   "note8": "系统电话（com.samsung.android.incallui / com.android.incallui）的 category=call 通知在代码里直接跳过，交还给系统自带的实时窗（三星设置里没有可关的开关，只能在 App 侧让路）。但「通话」场景**保留**：微信等第三方的语音通话也带 call 类别，它们没有系统自带的实时窗，要靠这个场景上岛（配色/短文本/超时）。系统电话的通知在进入场景判定之前就被跳过了，所以不会互抢。",
   "note9": "颜色不再写死：胶囊颜色默认取该 App 图标的主色（程序里从图标位图算：丢白底、量化色格、优先高饱和且像素多的颜色；黑白图标退回最多的不透明色，取不到再用源通知颜色）。场景的 color 字段仍可用，填了就会覆盖图标色——是「特殊指定」，不是必须。本版删掉的写死色：{\"code\": \"#9B59B6\", \"delivery\": \"#FF8A00\", \"call\": \"#2ECC71\", \"nav\": \"#3498DB\", \"download\": \"#E67E22\"}",
-  "note10": "v11（2026-12-17）：打车/通行词从「外卖 / 快递」搬到「导航」场景 —— 场景顺序是 code→delivery→call→nav→download，写在 delivery 里的「行程中/司机已接单」会先抢走网约车通知，统计/判定历史会误记为外卖。skipKeywords 补「招募/招聘」，避免「骑手招募」这类营销词被「骑手」命中。"
+  "note10": "v11/v12（2026-12-17）：打车/通行词「行程中」「司机已接单」从「外卖 / 快递」搬到「导航」场景，并把「导航」场景挪到「外卖 / 快递」前面 —— 因为 delivery 里还有通用的「已接单」，只挪词的话「司机已接单」仍然会先被 delivery 的「已接单」命中（演练确认）。skipKeywords 补「招募/招聘」，避免「骑手招募」被「骑手」命中。"
 }
