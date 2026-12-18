@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.12` / versionCode `50`（手机上是 `0.10.11`，规则已热推到 v13） |
+| 当前版本 | `0.10.13` / versionCode `51`（手机上是 `0.10.11`，规则已热推到 v14） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -112,6 +112,18 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v14（2026-12-18）：B 站、时钟进 skipPackages（样本审计结论）
+
+用 `_audit_rules.py` 重算近 3 天 11132 条样本（规则 v13）：会转发 641 条（5.8%）。其中：
+
+- **B 站 `com.bilibili.app.in` 354 条（55%）**：视频推荐推送全部被标成 `category=transport` + `ongoing`
+  （flags 0x20022）→ 走语义闸「常驻/类别」上了岛。→ 加入 skipPackages
+- **时钟 `com.sec.android.app.clockpackage` 18 条**：12 条响铃（「闹钟设置为 HH:MM，选择以取消闹钟」,
+  channel firing_alarm_and_timer_in_dex）+ 6 条稍后提醒（snoozed_alarm，空标题）；时钟本身在三星
+  「实时通知」列表里、原生已管。→ 加入 skipPackages
+- 剩约 269 条：Shizuku 优化进度 173（全量加速连更）、微信语音通话 23、各商店下载 40+、备份/电量共享等
+- 注：审计脚本里已补 `flags & 0x40000`（PROMOTED_ONGOING）跳过，否则 DSH Remote 那 30 条会被误算成会转发
 
 ### 规则 v13（2026-12-18）：泛词「寄件」吃到了营销文案
 
