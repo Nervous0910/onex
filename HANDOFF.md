@@ -548,6 +548,21 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 参考资料
 
+### 竞品 / 可借鉴（2026-12-18 由 phone 会话转来）
+
+四款 Now Bar 竞品，**全部是 LSPosed/Xposed 模块（要 root 后 hook SystemUI）**；onex 不 root、走通知监听 ⇒ 只能借产品与交互，不能借实现：
+
+- **Dynamic Island** https://github.com/sampple-korea/dynamicisland — One UI (Android 15+)；把胶囊做成环绕前摄的岛，展开 live 卡片：通话 / 音乐 / 导航 / 计时器 / 通知
+- **Now Bar Color** https://github.com/TAVATAAN/OneUI-Now-Bar-Color — 自定义锁屏与 AOD 的 Now Bar 胶囊背景色，AMOLED 与 LCD 分别适配
+- **OneUisland** https://github.com/Spottq/OneUisland — One UI 9 / Android 17；挖孔岛：live 通知、音乐/通话/录屏/投屏、玻璃卡片、RemoteViews 原样嵌入、可拖进度条、左滑最小化/右滑恢复、关应用飞入动画、状态栏图标淡出
+- **Dressroom Advanced** https://github.com/BlueOutside/Dressroom-Advanced — 锁屏编辑器里的时钟/小组件/Now Bar 控件、可变字体
+
+对 onex **真正能借鉴的**（无 root 范围内）：
+- 覆盖面清单（通话/导航/计时器/通知…）：onex 已有 call（第三方通话）/ nav / download / delivery / code；系统自带时钟（闹钟/计时器）与媒体留给系统，已 skip 时钟、B 站
+- 「颜色适配」：图标主色已做；AMOLED 深底上很浅的颜色可再加对比度保护（白底图标已滤掉）
+- 其余（岛形状、玻璃卡片、可拖进度条、滑动最小化、动画、RemoteViews 嵌入、状态栏图标淡出）都是 SystemUI 层，无 root 做不到
+
+
 - `README.md`（同仓库）：13 条实测评过的坑，含版本链、`setShortCriticalText` 只收 String、edge-to-edge、包可见性、双图标等
 - `make_icons.py` + `design/icons/`：图标生成脚本与三个候选
 - `_dl_resume.py`：断点续传下载
