@@ -327,7 +327,7 @@ class BridgeListener : NotificationListenerService() {
         // 是不是对方 App 的 PendingIntent（能不能点得动也要靠这个排查）。
         json.put("flags", n.flags)
         // 大图透传（0.10.14）的排查依据：源通知有没有独立大图
-        json.put("largeIcon", n.largeIcon != null)
+        json.put("largeIcon", n.getLargeIcon() != null)
         json.put("picture", e.containsKey(Notification.EXTRA_PICTURE))
         val actionsArr = JSONArray()
         n.actions?.forEach { a ->
@@ -489,7 +489,8 @@ class BridgeListener : NotificationListenerService() {
         runCatching {
             (e.get(Notification.EXTRA_PICTURE) as? Bitmap)?.let { candidates.add(Icon.createWithBitmap(it)) }
         }
-        runCatching { n.largeIcon?.let { candidates.add(it) } }
+        // 注意：`n.largeIcon` 在 Kotlin 里解析到的是 API 1 的废弃 Bitmap 字段，必须写 getLargeIcon() 才是 Icon
+        runCatching { n.getLargeIcon()?.let { candidates.add(it) } }
         for (c in candidates) {
             if (!sameAsAppIcon(c, pkg)) return c
         }
