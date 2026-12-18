@@ -103,9 +103,10 @@ class BridgeListener : NotificationListenerService() {
         // （配色 / 超时 / 胶囊短文本 / 点击去向）。规则排除仍然排在它前面，
         // 所以你在 rules.json 里显式拉黑的 App 不会被某个场景捞回来。
         val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
         val scene = RuleEngine.matchEnabledScene(
-            this, pkg, title, text, n.category, progressMax > 0, ongoing
+            this, pkg, title, text, n.category, progressMax > 0 || indeterminate, ongoing
         )
 
         val decision = when {
@@ -145,7 +146,9 @@ class BridgeListener : NotificationListenerService() {
         if (RuleEngine.matchesValue(title, text)) return true
         if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0) return true
         val e = n.extras
-        if (e != null && e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0) return true
+        // D3：不确定进度（setProgress(0,0,true)）也算「进行中」
+        if (e != null && (e.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
+                e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false))) return true
         return n.category in ONGOING_CATEGORIES
     }
 
@@ -328,6 +331,7 @@ class BridgeListener : NotificationListenerService() {
         json.put("subText", e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() ?: "")
         json.put("progressMax", e.getInt(Notification.EXTRA_PROGRESS_MAX, 0))
         json.put("progress", e.getInt(Notification.EXTRA_PROGRESS, 0))
+        json.put("progressIndeterminate", e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false))
         json.put("ongoing", (n.flags and Notification.FLAG_ONGOING_EVENT) != 0)
         // 记下按钮清单：想给胶囊加「静音/扬声器」这类按钮时，得先知道源通知到底给了几个、
         // 是不是对方 App 的 PendingIntent（能不能点得动也要靠这个排查）。
@@ -699,7 +703,11 @@ class BridgeListener : NotificationListenerService() {
         // 胶囊上的空间很小：标题只留原文，「是哪个应用」已经由图标说明了，
         // 再拼一个「· com.tencent.mm」只会把正文挤掉
         val contentTitle = if (title.isEmpty()) pkg else title
-        val shortText = shortTextOf(e, title, text, shortPatternsFor(scene))
+        // D1：按「视觉宽度」（ASCII 1 / CJK 2，默认上限 10）截断，抄 NowBridge 的 maxPillVisualWidth
+        val shortText = RuleEngine.visualTruncate(
+            shortTextOf(e, title, text, shortPatternsFor(scene)),
+            RuleEngine.maxPillVisualWidth()
+        )
         // 源通知的标题和正文常常是同一句话（来电实测 title = text = 「中国联通」），
         // 原样搬过来等于把胶囊最贵的第二行拿去重复。同一句话时干脆留空，
         // 通话时长这类信息本来就走胶囊短文本那一行。
@@ -731,10 +739,18 @@ class BridgeListener : NotificationListenerService() {
 
         val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val cur = e.getInt(Notification.EXTRA_PROGRESS, 0)
-        if (max > 0) builder.setProgress(max, cur.coerceIn(0, max), false)
+        val indeterminate = e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        if (max > 0) {
+            builder.setProgress(max, cur.coerceIn(0, max), false)
+        } else if (indeterminate) {
+            // D3：不确定进度（没有 max）照源通知的语义传下去
+            builder.setProgress(0, 0, true)
+        }
         // A4：阶段信息（场景 stages 命中；只用于 ProgressStyle 分段与记录，不影响是否上岛）
         val stageInfo = scene?.stageOf(title, text)
-        val styledByProgress = if (max > 0) applyProgressStyle(builder, max, cur, e, pkg, stageInfo, color) else false
+        val styledByProgress = if (max > 0 || indeterminate) {
+            applyProgressStyle(builder, max, cur, e, pkg, stageInfo, color, indeterminate)
+        } else false
 
         // 源通知用 BigTextStyle 时，长的正文在 EXTRA_BIG_TEXT 里，EXTRA_TEXT 只是被截断的那一句。
         // 不继承它，胶囊上的正文永远比源通知短一截 —— 这是「像原生」最后一块拼图。
@@ -868,7 +884,8 @@ class BridgeListener : NotificationListenerService() {
         e: Bundle,
         pkg: String,
         stage: RuleEngine.StageHit?,
-        color: Int?
+        color: Int?,
+        indeterminate: Boolean
     ): Boolean {
         if (!RuleEngine.progressStyleEnabled()) return false
         if (Build.VERSION.SDK_INT < 36) return false
@@ -877,7 +894,11 @@ class BridgeListener : NotificationListenerService() {
             val inherited = inheritSourceProgressStyle(e, style)
             if (!inherited) {
                 val scaled = ((cur.toLong() * 100L) / max.coerceAtLeast(1).toLong()).toInt().coerceIn(0, 100)
-                if (stage != null && stage.count >= 3) {
+                if (indeterminate) {
+                    // D3：源通知是不确定进度 → ProgressStyle 的不确定态（系统自己跑动画）
+                    style.setProgressIndeterminate(true)
+                    style.setStyledByProgress(true)
+                } else if (stage != null && stage.count >= 3) {
                     // A4 阶段分段（仿 NowBridge）：按场景阶段均分 100 成 N 段（3..5），
                     // 走过的段用主色、没走的用主色 31% 透明；段与段交界处加 Point 节点。
                     style.setStyledByProgress(false)

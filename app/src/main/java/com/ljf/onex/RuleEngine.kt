@@ -135,7 +135,8 @@ object RuleEngine {
         val shortTextPatterns: List<Regex>,
         val scenes: List<Scene>,
         val progressStyle: Boolean,
-        val defaultTimeoutMinutes: Int
+        val defaultTimeoutMinutes: Int,
+        val maxPillVisualWidth: Int
     )
 
     /**
@@ -162,6 +163,56 @@ object RuleEngine {
 
     /** 没命中场景时胶囊多久自动过期（分钟，默认 30）——以前写死在代码里，0.10.14 起可配 */
     fun defaultTimeoutMinutes(): Int = rules?.defaultTimeoutMinutes ?: 30
+
+    /** 胶囊短文本的「视觉宽度」上限：ASCII 1、CJK 2（抄 NowBridge 的 maxPillVisualWidth，默认 10） */
+    fun maxPillVisualWidth(): Int = (rules?.maxPillVisualWidth ?: 10).coerceIn(3, 30)
+
+    /** 一个码点的视觉宽度（照 NowBridge lo1.a：半角 1、全角/韩文/CJK 等 2） */
+    fun visualWidthOf(cp: Int): Int {
+        if (cp < 128 || cp == 183 || cp == 176 || cp == 8595 || cp == 8593) return 1
+        if (cp in 4352 until 4448) return 2
+        if (cp in 11904 until 40960) return 2
+        if (cp in 44032 until 55204) return 2
+        if (cp in 63744 until 64256) return 2
+        if (cp in 65040 until 65136) return 2
+        if (cp in 65280 until 65377) return 2
+        if (cp >= 126976) return 2
+        return 1
+    }
+
+    /** 一段文字的视觉宽度合计 */
+    fun visualWidth(s: CharSequence): Int {
+        var w = 0
+        var i = 0
+        while (i < s.length) {
+            val cp = Character.codePointAt(s, i)
+            w += visualWidthOf(cp)
+            i += Character.charCount(cp)
+        }
+        return w
+    }
+
+    /**
+     * 把短文本压到 maxWidth 个视觉宽度以内（D1，抄 NowBridge lo1.b）：
+     * 空白折叠为单空格并 trim；能放下就原样；放不下就按码点累加到上限为止（截图上的胶囊就这么宽）。
+     */
+    fun visualTruncate(text: String, maxWidth: Int): String {
+        val s = text.replace(Regex("\\s+"), " ").trim()
+        if (s.isEmpty() || maxWidth <= 0) return ""
+        if (visualWidth(s) <= maxWidth) return s
+        val sb = StringBuilder()
+        var w = 0
+        var i = 0
+        while (i < s.length) {
+            val cp = Character.codePointAt(s, i)
+            val cw = visualWidthOf(cp)
+            if (w + cw > maxWidth) break
+            sb.appendCodePoint(cp)
+            w += cw
+            i += Character.charCount(cp)
+        }
+        return sb.toString().trim()
+    }
 
     @Volatile
     private var rules: Rules? = null
@@ -235,7 +286,8 @@ object RuleEngine {
             },
             scenes = parseScenes(root),
             progressStyle = root.optBoolean("progressStyle", false),
-            defaultTimeoutMinutes = root.optInt("defaultTimeoutMinutes", 30)
+            defaultTimeoutMinutes = root.optInt("defaultTimeoutMinutes", 30),
+            maxPillVisualWidth = root.optInt("maxPillVisualWidth", 10)
         )
     }
 

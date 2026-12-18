@@ -1,5 +1,5 @@
 {
-  "version": 18,
+  "version": 19,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -13,7 +13,15 @@
     "com.microsoft.appmanager",
     "com.ljf.onex",
     "com.bilibili.app.in",
-    "com.sec.android.app.clockpackage"
+    "com.sec.android.app.clockpackage",
+    "com.samsung.android.incallui",
+    "com.samsung.android.dialer",
+    "com.samsung.android.app.telephonyui",
+    "com.android.incallui",
+    "com.android.dialer",
+    "com.sec.android.app.voicenote",
+    "com.sec.android.app.shealth",
+    "com.samsung.android.app.interpreter"
   ],
   "forwardKeywords": [
     "骑手",
@@ -170,10 +178,10 @@
         "(?:检票口|登机口)[^A-Za-z0-9\\n]{0,4}([A-Za-z0-9]{1,5}(?:[AB东南西北])?)"
       ],
       "shortTextPatterns": [
-        "([^\\s→]{2,8}\\s*→\\s*[^\\s→·]{2,8})",
         "([GDCZTK]\\d{1,4})",
         "((?:CA|MU|CZ|HU|MF|ZH|3U|SC|FM|HO|9C|GS|KN|EU|TV|GJ|JD|BK|NS|PN|UQ|DR|FU|QW|RY|GT|AQ)\\d{3,4})",
         "(?:检票口|登机口)[^A-Za-z0-9\\n]{0,4}([A-Za-z0-9]{1,5}(?:[AB东南西北])?)",
+        "(\\d{1,2}车\\s*\\d{1,2}[A-F]?)",
         "\\d{1,2}[:：]\\d{2}"
       ],
       "timeoutMinutes": 90,
@@ -316,5 +324,7 @@
   "note13": "v15（2026-12-18）：新增 defaultTimeoutMinutes（默认 30）—— 没有命中任何场景时胶囊的自动过期分钟数，以前写死在代码里。场景自己写了 timeoutMinutes 的仍以场景为准。夹在 1 分钟到 24 小时。",
   "note15": "progressStyle（默认关）：0.10.15 起打开后会 — A：进度点追踪图标 = 该 App 的圆形图标，按进度着色；B：源通知自己就带 ProgressStyle 时，照搬它的分段/节点/追踪+起止图标/着色开关/进度值（AOSP 隐藏 extras：android.progressSegments 等），源没带落回 A 的单段条。",
   "note16": "v17（2026-12-18）：progressStyle 默认打开（用户决定）。带进度的转发通知都走 ProgressStyle：进度点追踪图标 = 该 App 的圆形图标、按进度着色；源通知自带 ProgressStyle 则照搬其分段/节点。",
-  "note17": "v18（2026-12-18，抄 NowBridge 的 A 组）：① A1 新增「打车」场景（车牌/司机已接单/行程中…，4 阶段）；② A2 新增「高铁 / 航班」场景（车次/航班号/检票口/登机口/候车…，4 阶段）；③ A3 全局 valuePatterns/shortTextPatterns 换成 NowBridge 级宽词表（OTP/取件码/取餐码/驿站/航班/车次/检票口/座位/分隔码/车牌），skipKeywords 补 满减/立减/折扣/促销/抽奖/会员日/返现/免运费/生日快乐/精选推荐/领券；④ A4 阶段模型：每个场景可写 stages（正则数组，按序=阶段 1..N），命中取最大 index；目前阶段用于 record 的 stageIndex/stageCount 和 ProgressStyle 分段（有进度时）。顺序：code → nav → transit → taxi → delivery → call → download。"
+  "note17": "v18（2026-12-18，抄 NowBridge 的 A 组）：① A1 新增「打车」场景（车牌/司机已接单/行程中…，4 阶段）；② A2 新增「高铁 / 航班」场景（车次/航班号/检票口/登机口/候车…，4 阶段）；③ A3 全局 valuePatterns/shortTextPatterns 换成 NowBridge 级宽词表（OTP/取件码/取餐码/驿站/航班/车次/检票口/座位/分隔码/车牌），skipKeywords 补 满减/立减/折扣/促销/抽奖/会员日/返现/免运费/生日快乐/精选推荐/领券；④ A4 阶段模型：每个场景可写 stages（正则数组，按序=阶段 1..N），命中取最大 index；目前阶段用于 record 的 stageIndex/stageCount 和 ProgressStyle 分段（有进度时）。顺序：code → nav → transit → taxi → delivery → call → download。",
+  "maxPillVisualWidth": 10,
+  "note18": "v19（2026-12-19，抄 NowBridge 的 D 组）：D1 新增 maxPillVisualWidth:10（胶囊短文本按视觉宽度截断：ASCII=1、CJK=2，抄 lo1.a/lo1.b；transit 短文本改用 05车08F）；D2 skipPackages 补避让名单：samsung.android.incallui / samsung.android.dialer / samsung.android.app.telephonyui / android.incallui / android.dialer / sec.android.app.voicenote / sec.android.app.shealth / samsung.android.app.interpreter；D3 indeterminate 进度由代码支持（progressIndeterminate / ProgressStyle.setProgressIndeterminate）。"
 }
