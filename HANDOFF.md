@@ -486,28 +486,30 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
    `_ci_log.py <run_id>` 拉，**先看 `e: file` 还是 `UnknownPluginException`** —— 后者是插件解析
    的偶发失败，直接 rerun，别查代码。
 
-## 待办（2026-12-18 晚更新）
+## 待办（2026-12-18 夜更新）
 
-状态基准：仓库 `0.10.14` / versionCode 52（CI 绿）；手机 App `0.10.13`；手机上的规则目前是**测试版 v15**
-（`progressStyle: true`、`download` 场景 `click: url` → `https://github.com/Nervous0910/onex`），**验完要恢复成 assets v15**。
-用户已确认：一通真实来电——系统电话不再上岛 ✓（第 2 项完成）。
+状态基准：仓库 `0.10.14` / versionCode 52（CI 绿）；手机 App **`0.10.14`** + 规则 **v15**（已恢复正式版：`progressStyle:false`、`download` 仍是 `click: source`）。
+用户已验证：一通真实来电——系统电话不再上岛 ✓；`progressStyle` 开启后下载进度条正常 ✓；`click: url` 点击胶囊打开了指定网页 ✓。
 
-已做 / 已复核（2026-12-18）：
+已完成 / 已复核（2026-12-18）：
 - **2 真机来电回归** ✅ 用户已验证
 - **6 判定历史去重 / 统计** ✅ 已复核：live 绑定 1 个；history 40 条全 distinct；60 秒内同包同理由重复 0；
   stats 近 24h：download 147 / call 2 / delivery 0 / nav 0
-- **7 超时全局外置** ✅ 0.10.14：`rules.json` 顶层 `defaultTimeoutMinutes`（默认 30；场景自己的 `timeoutMinutes` 优先）
-- **1 大图标 / 大图透传**：0.10.14 已写（`largeIconFromSource`：`EXTRA_PICTURE` / `n.getLargeIcon()`，先与 App 图标
-  16×16 缩略图比较、相似则跳过；record 新增 `largeIcon` / `picture` 布尔）——等装机后凭真实样本验
-- **4 `progressStyle` 验证** & **5 `click: url`**：测试开关已下到手机，等 0.10.14 装机后验（Komi 更新会触发下载进度通知）
+- **7 超时全局外置** ✅ `0.10.14`：`rules.json` 顶层 `defaultTimeoutMinutes`（默认 30；场景自己的 `timeoutMinutes` 优先）
+- **4 `progressStyle`** ✅ 测试开关打开后（0.10.14）下载进度条正常；用户确认后已恢复 `progressStyle:false`
+- **5 `click: url`** ✅ 下载场景 `click:url` → 点胶囊打开了 `https://github.com/Nervous0910/onex`；已恢复 `click:source`
+  （`click: app` 仍未验；`url` 验证通过说明 `clickIntentOf` 的 URL 分支可用）
+- **1 大图标 / 大图透传**：`0.10.14` 已写（`largeIconFromSource`：`EXTRA_PICTURE` / `n.getLargeIcon()`，先与 App 图标
+  16×16 缩略图比较、相似则跳过；record 新增 `largeIcon` / `picture` 布尔）——**仍待真实「独立大图」样本**
 
 仍需做（按价值排序）：
-1. **装 0.10.14 并验 1 / 4 / 5**（Komi 更新触发下载通知 → 看 progressStyle 效果、click=url 的 contentIntent）；
-   大图标等一个带独立大图的源头样本（看 record 的 `largeIcon`/`picture`，或看展开卡右上角有没有图）。**验完恢复设备规则**。
+1. **验 1 大图标 / 大图透传**（等一个源通知带独立大图的样本——看 record 的 `largeIcon` / `picture`，或看展开卡右侧有没有图）
+   —— 尤其要确认 0.10.14 没有把「只是 App 图标」的源大图误传（会把 0.10.8 的重复图标带回来）。
 2. **验证码 / 取件码场景真实样本**（0 成本，等样本）——规则镜像验证过，真机没被真实验证码通知撞过；
    微信语音通话走「通话」场景也只是镜像/记录推算，未见现场。
-3. **应用图标**（约 20 分钟）——用户 2026-12-13 说先搁置，未动。
-4. **周期审计**（每 ~3 天跑一次 `_audit_rules.py`）——上次：3 天 11132 条 → v13 会转发 641 条 → v14 后约 269 条。
+3. **`click: app`**（约 10 分钟）——`url` 已验，`app` 分支（打开应用首页）未验。
+4. **应用图标**（约 20 分钟）——用户 2026-12-13 说先搁置，未动。
+5. **周期审计**（每 ~3 天跑一次 `_audit_rules.py`）——上次：3 天 11132 条 → v13 会转发 641 条 → v14 后约 269 条。
 
 已确认做不到（不是待办）：展开态图标是 SystemUI 圆角方容器；通话加静音/扬声器/录音（源 `actions=1` 只有挂断）；
 系统原生通话实时窗无法关（只能交还系统）；胶囊主动撤销无效（靠 timeout / 源通知移除联动清除）。
