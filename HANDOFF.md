@@ -462,7 +462,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | **但超时是真的会清掉它**（2026-12-13 实测） | 上面那条「撤不掉」指的是**主动取消**。测试用 7 分钟超时转了一条品红胶囊，7 分钟后 `dumpsys` 里 `channel=nowbar_bridge_forward` 和那个颜色都归零了 —— 所以 `setTimeoutAfter` 是可靠兜底，也是清理测试残留的正道 |
 | 超时时长 | 场景能各自指定 `timeoutMinutes`；**没有场景命中时**仍是写死的 `TIMEOUT_MS`（30 分钟），还没做成全局字段 |
 | 配色 / 点击目标 | 场景已支持（`color`、`click`/`url`）；没场景命中时沿用源通知的颜色与原点击意图 |
-| 进度样式 | 默认还是普通 `setProgress`。Android 16 的 `Notification.ProgressStyle` 做成了 `rules.json` 的 `"progressStyle"` 开关，**默认关、且未在真机验过**。关的理由是查 AOSP 源码确认的三条：它是 `@FlaggedApi(FLAG_API_RICH_ONGOING)`；没有 `setProgressMax`，进度固定按 0–100 算（`DEFAULT_PROGRESS_MAX = 100`），所以要自己折算百分比；官方注释写明设了它会**覆盖** `Builder.setProgress`。也就是「要么完全对、要么连进度都没有」 |
+| 进度样式 | 默认还是普通 `setProgress`。Android 16 的 `Notification.ProgressStyle` 做成了 `rules.json` 的 `"progressStyle"` 开关，**默认关（2026-12-18 真机验过：打开后下载进度条正常，用户确认；验完已恢复默认关）**。关的理由是查 AOSP 源码确认的三条：它是 `@FlaggedApi(FLAG_API_RICH_ONGOING)`；没有 `setProgressMax`，进度固定按 0–100 算（`DEFAULT_PROGRESS_MAX = 100`），所以要自己折算百分比；官方注释写明设了它会**覆盖** `Builder.setProgress`。也就是「要么完全对、要么连进度都没有」 |
 | 应用图标 | 还是系统默认的绿色机器人，设计稿在 `design/icons/`（用户 2026-12-13 说先搁置） |
 | 媒体播放通知 | **不转发**（0.9.4）：系统媒体面板本来就把 Spotify 这类挂进实时窗/锁屏播放器。判据是 extras 有 `android.mediaSession` 或 template 是 `MediaStyle`——**只看 category 不行**，Spotify 的 category 恰好是 `transport`，落在「进行中」名单里 |
 | 胶囊按钮 | 0.9.5 起**照搬源通知的全部按钮**（以前 `firstOrNull()` 只留第一个，来电就只剩「挂断」）。不自己设上限：源通知最多 5 个，能显示几个由系统定 |
