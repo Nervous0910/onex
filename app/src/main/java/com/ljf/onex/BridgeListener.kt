@@ -329,6 +329,8 @@ class BridgeListener : NotificationListenerService() {
         // 大图透传（0.10.14）的排查依据：源通知有没有独立大图
         json.put("largeIcon", n.getLargeIcon() != null)
         json.put("picture", e.containsKey(Notification.EXTRA_PICTURE))
+        // 源通知自己是否用了 ProgressStyle（B 继承的样本来源；有就可以验 inheritSourceProgressStyle）
+        json.put("srcProgressStyle", e.containsKey(KEY_PS_SEGMENTS) || e.containsKey(KEY_PS_STYLED))
         val actionsArr = JSONArray()
         n.actions?.forEach { a ->
             val o = JSONObject()
