@@ -488,16 +488,16 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 待办（2026-12-18 深夜更新）
 
-状态基准：仓库 `0.10.16` / versionCode 54（CI 绿）；手机 App **`0.10.16`**；手机规则为**测试版 v16**（`progressStyle: true`，待确认追踪图标后恢复 assets v16 的 `false`）。
-用户已验证：一通真实来电——系统电话不再上岛 ✓；`progressStyle` 开启后下载进度条正常 ✓；`click: url` 点击胶囊打开了指定网页 ✓。
+状态基准：仓库 `0.10.16` / versionCode 54（CI 绿）；手机 App **`0.10.16`**；手机规则已恢复正式 **v16**（`progressStyle:false`）。
+用户已验证：一通真实来电——系统电话不再上岛 ✓；`progressStyle` 开启后下载进度条正常 ✓、**进度点上有 App 的圆形追踪图标 ✓（2026-12-18 用户确认“看到了”）**；`click: url` 点击胶囊打开了指定网页 ✓。
 
-**2026-12-18 夜：ProgressStyle 充分用上 A+B 已写进 `0.10.15`/`0.10.16`（待真机验）**
+**2026-12-18 夜：ProgressStyle 充分用上 A+B 已写进 `0.10.15`/`0.10.16`（A 已真机验证 ✓；B 待样本）**
 - A（我们给）：`setStyledByProgress(true)` + `setProgressTrackerIcon(该 App 的圆形图标)`
 - B（继承源）：源通知自带 ProgressStyle 时照搬隐藏 extras —— `android.progressSegments`（Bundle: length/id/colorInt）、
   `android.progressPoints`（Bundle: position/id/colorInt）、progressTrackerIcon / StartIcon / EndIcon、
   styledByProgress / progress / progressIndeterminate（键名照 AOSP `ProgressStyle.addExtras`）
 - record 新增布尔 `srcProgressStyle`（源是否自带 ProgressStyle；B 的样本来源）
-- 开关仍默认关（rules.json `progressStyle:false`）；手机上现为测试版 v16 = true，待装机 0.10.16 验 A 后恢复
+- 开关默认关（rules.json `progressStyle:false`）；A 验完已把手机规则恢复为 `false`
 
 已完成 / 已复核（2026-12-18）：
 - **2 真机来电回归** ✅ 用户已验证
@@ -511,10 +511,9 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
   16×16 缩略图比较、相似则跳过；record 新增 `largeIcon` / `picture` 布尔）——**仍待真实「独立大图」样本**
 
 仍需做（按价值排序）：
-0. **ProgressStyle A 现场确认（追踪图标有没有）**：手机已 0.10.16 + 测试规则 v16 `progressStyle:true`；
-   用户 2026-12-18 更新后用浏览器下载测过：**进度条正常 ✓**（注意：Komi 更新过程中的下载跑的是旧版代码，不算）。
-   还没确认：**进度点上有没有 App 的圆形追踪图标**（A 新增的可见件）——等用户答；之后恢复设备规则 `progressStyle:false`。
-   **B 无样本**：等 `srcProgressStyle:true` 的记录出现再验。
+0. **ProgressStyle A ✅ 已验证**（2026-12-18）：0.10.16 上浏览器下载进度条正常 + 进度点有 App 圆形追踪图标（用户确认看到了）；
+   已把设备规则恢复 `progressStyle:false`。**B 无样本**：等 `srcProgressStyle:true` 的记录出现再验。
+   可选：如想让「追踪图标」常态生效，把 assets/rules.json 的 `progressStyle` 改 true（当前默认 false）。
 1. **验 1 大图标 / 大图透传**（等一个源通知带独立大图的样本——看 record 的 `largeIcon` / `picture`，或看展开卡右侧有没有图）
    —— 尤其要确认 0.10.14 没有把「只是 App 图标」的源大图误传（会把 0.10.8 的重复图标带回来）。
 2. **验证码 / 取件码场景真实样本**（0 成本，等样本）——规则镜像验证过，真机没被真实验证码通知撞过；
