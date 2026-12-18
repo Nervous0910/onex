@@ -47,11 +47,26 @@ object RuleEngine {
         val wantsProgress: Boolean,
         val wantsOngoing: Boolean,
         val shortTextPatterns: List<Regex>,
+        val stages: List<Regex>,
         val colorHex: String?,
         val timeoutMinutes: Int,
         val click: String,
         val url: String?
     ) {
+
+        /**
+         * 阶段模型（2026-12-18 抄 NowBridge）：场景可写 stages 数组，按序 = 阶段 1..N 的判定正则。
+         * 命中取「最大 index」（一条文案同时含「检票口」和「正在检票」时算后面的阶段）。
+         * 没有任何阶段词命中 → null。只读文本，不影响是否上岛。
+         */
+        fun stageOf(title: String, text: String): StageHit? {
+            if (stages.isEmpty()) return null
+            val hay = title + " " + text
+            for (i in stages.indices.reversed()) {
+                if (stages[i].containsMatchIn(hay)) return StageHit(i + 1, stages.size)
+            }
+            return null
+        }
 
         fun matches(
             pkg: String,
@@ -83,6 +98,7 @@ object RuleEngine {
                 parts.add(categories.joinToString("、") { CATEGORY_LABELS[it] ?: it } + "类通知")
             }
             if (valuePatterns.isNotEmpty()) parts.add("按 " + valuePatterns.size + " 条号码/口令模式")
+            if (stages.isNotEmpty()) parts.add("按 " + stages.size + " 个阶段")
             if (wantsProgress) parts.add("带进度条")
             if (wantsOngoing) parts.add("常驻通知")
             return if (parts.isEmpty()) "没有匹配条件，不会生效" else parts.joinToString(" · ")
@@ -104,6 +120,9 @@ object RuleEngine {
             )
         }
     }
+
+    /** 阶段命中：index 从 1 开始；count = 该场景 stages 的总数 */
+    data class StageHit(val index: Int, val count: Int)
 
     private data class Rules(
         val version: Int,
@@ -246,6 +265,9 @@ object RuleEngine {
             wantsProgress = o.optBoolean("progress", false),
             wantsOngoing = o.optBoolean("ongoing", false),
             shortTextPatterns = o.stringList("shortTextPatterns").mapNotNull {
+                runCatching { Regex(it) }.getOrNull()
+            },
+            stages = o.stringList("stages").mapNotNull {
                 runCatching { Regex(it) }.getOrNull()
             },
             colorHex = o.optString("color").takeIf { it.isNotBlank() },

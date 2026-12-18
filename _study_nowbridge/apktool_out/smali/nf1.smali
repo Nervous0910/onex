@@ -1,0 +1,83 @@
+.class public final Lnf1;
+.super Ljava/lang/Object;
+.source "r8-map-id-dce9105e05677f49092b4c1307c1312dded59b1c91a48f855a82dfdf6cf0e2f6"
+
+# interfaces
+.implements Lt10;
+
+
+# instance fields
+.field public final synthetic d:I
+
+.field public synthetic e:Lu11;
+
+
+# direct methods
+.method public synthetic constructor <init>(I)V
+    .locals 0
+
+    .line 1
+    iput p1, p0, Lnf1;->d:I
+
+    .line 2
+    .line 3
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    .line 4
+    .line 5
+    .line 6
+    return-void
+.end method
+
+
+# virtual methods
+.method public final n(Ljava/lang/Object;Lup;)Ljava/lang/Object;
+    .locals 1
+
+    .line 1
+    iget p2, p0, Lnf1;->d:I
+
+    .line 2
+    .line 3
+    sget-object v0, Lur1;->a:Lur1;
+
+    .line 4
+    .line 5
+    packed-switch p2, :pswitch_data_0
+
+    .line 6
+    .line 7
+    .line 8
+    iget-object p0, p0, Lnf1;->e:Lu11;
+
+    .line 9
+    .line 10
+    invoke-virtual {p0, p1}, Lu11;->setValue(Ljava/lang/Object;)V
+
+    .line 11
+    .line 12
+    .line 13
+    return-object v0
+
+    .line 14
+    :pswitch_0
+    iget-object p0, p0, Lnf1;->e:Lu11;
+
+    .line 15
+    .line 16
+    invoke-virtual {p0, p1}, Lu11;->setValue(Ljava/lang/Object;)V
+
+    .line 17
+    .line 18
+    .line 19
+    return-object v0
+
+    .line 20
+    nop
+
+    .line 21
+    :pswitch_data_0
+    .packed-switch 0x0
+        :pswitch_0
+    .end packed-switch
+.end method

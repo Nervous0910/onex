@@ -102,4 +102,75 @@
 - `_study_nowbridge\dump_class.py Lxxx;`：dump 任意类的指令（smali 风格）
 - `_study_nowbridge\dump_smali.py [过滤词]`：dump 所有 com/nowbridge 类
 - `_study_nowbridge\keyword_scan.py`：扫 dex 字符串里的中文/正则
-- `tools\apk\dl.py`：带断点续传的下载器（走 3067 代理）；jadx+JRE / apktool 在后台下（慢，见 `tools\apk\README.md`）
+- `tools\apk\dl.py` / `dl_chunked.py`：带断点续传的下载器（走 3067 代理）；jadx+JRE / apktool 已下完，见 `tools\apk\README.md`
+
+---
+
+## Java 级复检（jadx + apktool，2026-12-18 晚）
+
+工具都下完了：`tools\apk\jadx\`（with-jre：`lib\jadx-gui-1.5.7-all.jar` + `jre\bin\java.exe`）、`tools\apk\apktool_3.0.3.jar`。
+沙箱里要设 `JADX_*` 目录（否则 jadx 在用户目录建配置目录被拒）；apktool 用 `-Duser.home=` 指到工作区：
+
+```powershell
+$env:JADX_CONFIG_DIR="$base\jadx_cfg"; $env:JADX_CACHE_DIR="$base\jadx_cache"; $env:JADX_TMP_DIR="$base\jadx_tmp"
+& ...\jadx\jre\bin\java.exe -Xmx3g -cp ...\jadx\lib\jadx-gui-1.5.7-all.jar jadx.cli.JadxCLI -d jadx_out nowbridge.apk
+& ...\jadx\jre\bin\java.exe "-Duser.home=$base\apktool_home" -jar ...\apktool_3.0.3.jar d nowbridge.apk -o apktool_out -f
+```
+
+产物：`jadx_out\sources\**`（2774 个 .java，73 个方法反编译失败——正常）+ `apktool_out\AndroidManifest.xml`、`res`、`smali`。
+（with-jre 包里没有 bin/jadx.bat，CLI 入口是 `jadx.cli.JadxCLI` 类。）
+
+### Java 源码里新确认 / 更准的事实
+
+**通知 channel 与 Builder（`vr.k`）**
+- channel `nowbridge_live_updates_v1`，名「实时窗活动」，importance=3(DEFAULT)，无声无振无角标，lockscreenVisibility=1
+- `setColor(dynamicBrandColor ? 品牌色 : #1976D2)`；`setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(1)`；
+  category = progress ? "progress" : "status"；`setRequestPromotedOngoing(true)`
+- `setShortCriticalText(lo1.b(pillText, maxPillVisualWidth))`（按视觉宽度截）
+- smallIcon：源通知的 smallIcon 有就用源的，否则按场景本地 drawable；largeIcon：源的 largeIcon 位图，否则品牌图
+- 额外按钮：「复制并清除 / 复制取件码 / 复制取餐码 / 复制」（发广播给 BridgeActionReceiver，带 code、isSensitiveOtp 等）＋「清除」按钮；
+  TapBehavior 三种 → contentIntent 是源 PendingIntent 或广播（ACTION_DISMISS / ACTION_OPEN_AND_DISMISS）
+- 它**没有** setTimeoutAfter；自动退岛 = `Handler.postDelayed(cn0, autoDismissSeconds*1000)`，按 aggregateKey 记、更新时重排；0 = 不退岛
+
+**通知 id 与聚合**：`id = (aggregateKey.hashCode() & 0x7fffffff) % 80000 + 10000` —— 与 onex 0.10.19 的 slot hash 思路同款。
+aggregateKey 相同的通知互相覆盖（同一件事更新），不同的事 id 不同可并存。
+
+**ProgressStyle 的「富」怎么做（`vr.k` 859–903）**
+- indeterminate：`ProgressStyle().setProgressIndeterminate(true).setStyledByProgress(true)`
+- 确定进度：`setProgress(100, pct, false)` + `ProgressStyle().setProgress(pct)`
+- `useRichProgressStyle`：`setStyledByProgress(false)`；未走部分 `argb(80, r,g,b)`（主色约 31% 透明）；
+  `stageCount`（≤5）≥3 时按阶段均分 100 成 N 段（走过的段主色、没走淡色），段交界处加 Point 节点（跳过第一个）；
+  stageCount<3 时 `[Segment(pct) 主色, Segment(100-pct) 淡色]`；`setProgressTrackerIcon(场景图标)` ← 他们用**场景图标**，不是 App 图标
+- 非富模式：`setStyledByProgress(true)` 单段；非进度通知：`BigTextStyle().setBigContentTitle(title).bigText(subtitle)`
+
+**复制到剪贴板（`fn0.a`）**
+- `ClipData.newPlainText(OTP ? "验证码" : "取件/取餐码", code)`；OTP 给 ClipDescription 加 `PersistableBundle{"android.content.extra.IS_SENSITIVE": true}`（防预览泄露）
+- 只在 `sceneConfig.autoCopyCode` 且该 aggregateKey 的 code 变了时才复制（`fn0.h` map 去重）
+
+**清原通知**：`removeOriginal && sbn.isClearable()` → `pq0.i(key)`（listener 的 cancelNotification）
+
+**跳过条件（`fn0.c` 顶部）**
+- 源 flags & 0x40000 (PROMOTED_ONGOING) 或 & 0x200 (GROUP_SUMMARY) → 跳过
+- `avoidSamsungNativeNowBar`：包名在 `p61.a`，或 extras 有 `android.mediaSession` / template 含 MediaStyle / category=="transport" → 跳过
+- `p61.a` = com.samsung.android.incallui, com.samsung.android.dialer, com.samsung.android.app.telephonyui, com.android.incallui, com.android.dialer, com.sec.android.app.clockpackage, com.sec.android.app.voicenote, com.sec.android.app.shealth, com.samsung.android.app.interpreter, android, com.android.systemui
+
+**SceneType 默认值（Java 静态初始化，准确）**
+
+| 场景 | 点按 | autoDismiss 秒 | autoCopy | removeOriginal | ephemeral | supportsCopy |
+|---|---|---:|---|---|---|---|
+| OTP 验证码 | dismiss_only | 120 | ✓ | ✓ | ✓ | ✓ |
+| PARCEL 快递取件码 | dismiss_only | 600 | – | – | ✓ | ✓ |
+| FOOD 外卖与茶饮 | open_and_keep | 180 | – | – | – | ✓ |
+| TAXI 打车出行 | open_and_keep | 180 | – | – | – | – |
+| TRANSIT 高铁与航班 | open_and_keep | 300 | – | – | – | – |
+| NAVIGATION 导航 | open_and_keep | 60 | – | – | – | – |
+| PROGRESS 下载与进度 | open_and_keep | 60 | – | – | – | – |
+| CUSTOM 强制上岛 | dismiss_only | 180 | – | – | – | – |
+
+**BridgeSettings 默认**：masterEnabled=true、avoidSamsungNativeNowBar=true、dynamicBrandColor=true、useRichProgressStyle=true、
+maxPillVisualWidth=10、networkSpeedEnabled=false、networkSpeedMinKbPerSec=10、networkSpeedHideOnLockscreen=true。
+
+**解码清单（apktool）**：`NowBridgeListenerService` exported=true + permission BIND_NOTIFICATION_LISTENER_SERVICE + NotificationListenerService intent-filter；
+`NetworkSpeedService` exported=false、foregroundServiceType="specialUse"、property SUBTYPE="Displays real-time local network speed in Now Bar while screen is on"；
+`NowBridgeTileService` BIND_QUICK_SETTINGS_TILE + QS_TILE；`BridgeActionReceiver` exported=false；
+compileSdk 37 / minSdk 36 / targetSdk 36 / versionCode 1 / versionName 1.0.0。

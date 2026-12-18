@@ -1,0 +1,248 @@
+.class public final Lz10;
+.super Laj1;
+.source "r8-map-id-dce9105e05677f49092b4c1307c1312dded59b1c91a48f855a82dfdf6cf0e2f6"
+
+# interfaces
+.implements Le50;
+
+
+# instance fields
+.field public h:Lt10;
+
+.field public i:I
+
+.field public synthetic j:Lt10;
+
+.field public synthetic k:Ljava/lang/Object;
+
+.field public final synthetic l:Ld50;
+
+
+# direct methods
+.method public constructor <init>(Ld50;Lup;)V
+    .locals 0
+
+    .line 1
+    iput-object p1, p0, Lz10;->l:Ld50;
+
+    .line 2
+    .line 3
+    const/4 p1, 0x3
+
+    .line 4
+    invoke-direct {p0, p1, p2}, Laj1;-><init>(ILup;)V
+
+    .line 5
+    .line 6
+    .line 7
+    return-void
+.end method
+
+
+# virtual methods
+.method public final f(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 1
+
+    .line 1
+    check-cast p1, Lt10;
+
+    .line 2
+    .line 3
+    check-cast p3, Lup;
+
+    .line 4
+    .line 5
+    new-instance v0, Lz10;
+
+    .line 6
+    .line 7
+    iget-object p0, p0, Lz10;->l:Ld50;
+
+    .line 8
+    .line 9
+    invoke-direct {v0, p0, p3}, Lz10;-><init>(Ld50;Lup;)V
+
+    .line 10
+    .line 11
+    .line 12
+    iput-object p1, v0, Lz10;->j:Lt10;
+
+    .line 13
+    .line 14
+    iput-object p2, v0, Lz10;->k:Ljava/lang/Object;
+
+    .line 15
+    .line 16
+    sget-object p0, Lur1;->a:Lur1;
+
+    .line 17
+    .line 18
+    invoke-virtual {v0, p0}, Lz10;->r(Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 19
+    .line 20
+    .line 21
+    move-result-object p0
+
+    .line 22
+    return-object p0
+.end method
+
+.method public final r(Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 7
+
+    .line 1
+    iget-object v0, p0, Lz10;->j:Lt10;
+
+    .line 2
+    .line 3
+    iget-object v1, p0, Lz10;->k:Ljava/lang/Object;
+
+    .line 4
+    .line 5
+    sget-object v2, Lfr;->d:Lfr;
+
+    .line 6
+    .line 7
+    iget v3, p0, Lz10;->i:I
+
+    .line 8
+    .line 9
+    const/4 v4, 0x2
+
+    .line 10
+    const/4 v5, 0x1
+
+    .line 11
+    const/4 v6, 0x0
+
+    .line 12
+    if-eqz v3, :cond_2
+
+    .line 13
+    .line 14
+    if-eq v3, v5, :cond_1
+
+    .line 15
+    .line 16
+    if-ne v3, v4, :cond_0
+
+    .line 17
+    .line 18
+    invoke-static {p1}, Lyq;->a0(Ljava/lang/Object;)V
+
+    .line 19
+    .line 20
+    .line 21
+    goto :goto_2
+
+    .line 22
+    :cond_0
+    const-string p0, "call to \'resume\' before \'invoke\' with coroutine"
+
+    .line 23
+    .line 24
+    invoke-static {p0}, Lvb;->g(Ljava/lang/String;)V
+
+    .line 25
+    .line 26
+    .line 27
+    return-object v6
+
+    .line 28
+    :cond_1
+    iget-object v0, p0, Lz10;->h:Lt10;
+
+    .line 29
+    .line 30
+    invoke-static {p1}, Lyq;->a0(Ljava/lang/Object;)V
+
+    .line 31
+    .line 32
+    .line 33
+    goto :goto_0
+
+    .line 34
+    :cond_2
+    invoke-static {p1}, Lyq;->a0(Ljava/lang/Object;)V
+
+    .line 35
+    .line 36
+    .line 37
+    iput-object v6, p0, Lz10;->j:Lt10;
+
+    .line 38
+    .line 39
+    iput-object v6, p0, Lz10;->k:Ljava/lang/Object;
+
+    .line 40
+    .line 41
+    iput-object v0, p0, Lz10;->h:Lt10;
+
+    .line 42
+    .line 43
+    iput v5, p0, Lz10;->i:I
+
+    .line 44
+    .line 45
+    iget-object p1, p0, Lz10;->l:Ld50;
+
+    .line 46
+    .line 47
+    invoke-interface {p1, v1, p0}, Ld50;->h(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 48
+    .line 49
+    .line 50
+    move-result-object p1
+
+    .line 51
+    if-ne p1, v2, :cond_3
+
+    .line 52
+    .line 53
+    goto :goto_1
+
+    .line 54
+    :cond_3
+    :goto_0
+    iput-object v6, p0, Lz10;->j:Lt10;
+
+    .line 55
+    .line 56
+    iput-object v6, p0, Lz10;->k:Ljava/lang/Object;
+
+    .line 57
+    .line 58
+    iput-object v6, p0, Lz10;->h:Lt10;
+
+    .line 59
+    .line 60
+    iput v4, p0, Lz10;->i:I
+
+    .line 61
+    .line 62
+    invoke-interface {v0, p1, p0}, Lt10;->n(Ljava/lang/Object;Lup;)Ljava/lang/Object;
+
+    .line 63
+    .line 64
+    .line 65
+    move-result-object p0
+
+    .line 66
+    if-ne p0, v2, :cond_4
+
+    .line 67
+    .line 68
+    :goto_1
+    return-object v2
+
+    .line 69
+    :cond_4
+    :goto_2
+    sget-object p0, Lur1;->a:Lur1;
+
+    .line 70
+    .line 71
+    return-object p0
+.end method

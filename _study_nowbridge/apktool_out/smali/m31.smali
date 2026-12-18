@@ -1,0 +1,31 @@
+.class public final Lm31;
+.super Ljava/lang/Object;
+.source "r8-map-id-dce9105e05677f49092b4c1307c1312dded59b1c91a48f855a82dfdf6cf0e2f6"
+
+# interfaces
+.implements Ljava/io/Serializable;
+
+
+# instance fields
+.field public d:I
+
+
+# virtual methods
+.method public final toString()Ljava/lang/String;
+    .locals 0
+
+    .line 1
+    iget p0, p0, Lm31;->d:I
+
+    .line 2
+    .line 3
+    invoke-static {p0}, Ljava/lang/String;->valueOf(I)Ljava/lang/String;
+
+    .line 4
+    .line 5
+    .line 6
+    move-result-object p0
+
+    .line 7
+    return-object p0
+.end method

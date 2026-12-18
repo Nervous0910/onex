@@ -337,6 +337,17 @@ class BridgeListener : NotificationListenerService() {
         json.put("picture", e.containsKey(Notification.EXTRA_PICTURE))
         // 源通知自己是否用了 ProgressStyle（B 继承的样本来源；有就可以验 inheritSourceProgressStyle）
         json.put("srcProgressStyle", e.containsKey(KEY_PS_SEGMENTS) || e.containsKey(KEY_PS_STYLED))
+        // A4 阶段模型：记下这条通知的场景阶段（index/count）——审计/调参用
+        runCatching {
+            RuleEngine.ensureLoaded(this)
+            val pm = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+            val ong = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            val sc = RuleEngine.matchEnabledScene(this, sbn.packageName ?: "", title, text, n.category, pm > 0, ong)
+            sc?.stageOf(title, text)?.let { st ->
+                json.put("stageIndex", st.index)
+                json.put("stageCount", st.count)
+            }
+        }
         val actionsArr = JSONArray()
         n.actions?.forEach { a ->
             val o = JSONObject()
@@ -721,7 +732,9 @@ class BridgeListener : NotificationListenerService() {
         val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val cur = e.getInt(Notification.EXTRA_PROGRESS, 0)
         if (max > 0) builder.setProgress(max, cur.coerceIn(0, max), false)
-        val styledByProgress = if (max > 0) applyProgressStyle(builder, max, cur, e, pkg) else false
+        // A4：阶段信息（场景 stages 命中；只用于 ProgressStyle 分段与记录，不影响是否上岛）
+        val stageInfo = scene?.stageOf(title, text)
+        val styledByProgress = if (max > 0) applyProgressStyle(builder, max, cur, e, pkg, stageInfo, color) else false
 
         // 源通知用 BigTextStyle 时，长的正文在 EXTRA_BIG_TEXT 里，EXTRA_TEXT 只是被截断的那一句。
         // 不继承它，胶囊上的正文永远比源通知短一截 —— 这是「像原生」最后一块拼图。
@@ -853,7 +866,9 @@ class BridgeListener : NotificationListenerService() {
         max: Int,
         cur: Int,
         e: Bundle,
-        pkg: String
+        pkg: String,
+        stage: RuleEngine.StageHit?,
+        color: Int?
     ): Boolean {
         if (!RuleEngine.progressStyleEnabled()) return false
         if (Build.VERSION.SDK_INT < 36) return false
@@ -862,8 +877,33 @@ class BridgeListener : NotificationListenerService() {
             val inherited = inheritSourceProgressStyle(e, style)
             if (!inherited) {
                 val scaled = ((cur.toLong() * 100L) / max.coerceAtLeast(1).toLong()).toInt().coerceIn(0, 100)
-                style.setStyledByProgress(true)
-                style.setProgress(scaled)
+                if (stage != null && stage.count >= 3) {
+                    // A4 阶段分段（仿 NowBridge）：按场景阶段均分 100 成 N 段（3..5），
+                    // 走过的段用主色、没走的用主色 31% 透明；段与段交界处加 Point 节点。
+                    style.setStyledByProgress(false)
+                    val base = contrastSafeColor(color ?: 0xFF1976D2.toInt())
+                    val faded = Color.argb(80, Color.red(base), Color.green(base), Color.blue(base))
+                    val n = stage.count.coerceIn(3, 5)
+                    var pos = 0
+                    for (i in 0 until n) {
+                        val len = if (i == n - 1) 100 - pos else 100 / n
+                        style.addProgressSegment(
+                            Notification.ProgressStyle.Segment(len)
+                                .setColor(if (i < stage.index) base else faded)
+                        )
+                        if (i >= 1) {
+                            style.addProgressPoint(
+                                Notification.ProgressStyle.Point(pos)
+                                    .setColor(if (pos <= scaled) base else faded)
+                            )
+                        }
+                        pos += len
+                    }
+                    style.setProgress(scaled)
+                } else {
+                    style.setStyledByProgress(true)
+                    style.setProgress(scaled)
+                }
                 // A：追踪图标 = 该 App 的圆形图标；拿不到就让系统用默认
                 iconOf(pkg)?.let { style.setProgressTrackerIcon(it) }
             }

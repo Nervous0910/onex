@@ -1,0 +1,22 @@
+package defpackage;
+
+/* JADX INFO: compiled from: r8-map-id-dce9105e05677f49092b4c1307c1312dded59b1c91a48f855a82dfdf6cf0e2f6 */
+/* JADX INFO: loaded from: classes.dex */
+public final class i11 extends vp {
+    public /* synthetic */ Object g;
+    public final /* synthetic */ k11 h;
+    public int i;
+
+    /* JADX WARN: 'super' call moved to the top of the method (can break code semantics) */
+    public i11(k11 k11Var, vp vpVar) {
+        super(vpVar);
+        this.h = k11Var;
+    }
+
+    @Override // defpackage.kd
+    public final Object r(Object obj) {
+        this.g = obj;
+        this.i |= Integer.MIN_VALUE;
+        return this.h.e(this);
+    }
+}
