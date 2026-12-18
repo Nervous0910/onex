@@ -115,7 +115,8 @@ object RuleEngine {
         val valuePatterns: List<Regex>,
         val shortTextPatterns: List<Regex>,
         val scenes: List<Scene>,
-        val progressStyle: Boolean
+        val progressStyle: Boolean,
+        val defaultTimeoutMinutes: Int
     )
 
     /**
@@ -139,6 +140,9 @@ object RuleEngine {
 
     /** 进度条要不要改用实时窗自己的 ProgressStyle（默认关，见 BridgeListener 的注释） */
     fun progressStyleEnabled(): Boolean = rules?.progressStyle == true
+
+    /** 没命中场景时胶囊多久自动过期（分钟，默认 30）——以前写死在代码里，0.10.14 起可配 */
+    fun defaultTimeoutMinutes(): Int = rules?.defaultTimeoutMinutes ?: 30
 
     @Volatile
     private var rules: Rules? = null
@@ -211,7 +215,8 @@ object RuleEngine {
                 runCatching { Regex(it) }.getOrNull()
             },
             scenes = parseScenes(root),
-            progressStyle = root.optBoolean("progressStyle", false)
+            progressStyle = root.optBoolean("progressStyle", false),
+            defaultTimeoutMinutes = root.optInt("defaultTimeoutMinutes", 30)
         )
     }
 

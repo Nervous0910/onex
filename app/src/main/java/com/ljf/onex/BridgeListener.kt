@@ -13,6 +13,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.drawable.Icon
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -325,6 +326,9 @@ class BridgeListener : NotificationListenerService() {
         // 记下按钮清单：想给胶囊加「静音/扬声器」这类按钮时，得先知道源通知到底给了几个、
         // 是不是对方 App 的 PendingIntent（能不能点得动也要靠这个排查）。
         json.put("flags", n.flags)
+        // 大图透传（0.10.14）的排查依据：源通知有没有独立大图
+        json.put("largeIcon", n.largeIcon != null)
+        json.put("picture", e.containsKey(Notification.EXTRA_PICTURE))
         val actionsArr = JSONArray()
         n.actions?.forEach { a ->
             val o = JSONObject()
@@ -470,6 +474,67 @@ class BridgeListener : NotificationListenerService() {
         canvas.drawCircle(s / 2f, s / 2f, s / 2f, paint)
         return out
     }
+
+    /**
+     * 源通知自带的大图（0.10.14 起透传）。
+     *
+     * 只看两种来源：`EXTRA_PICTURE`（BigPicture / 商品图）与 `n.largeIcon`（头像 / 封面）。
+     * 但很多 App 把「App 图标自己」塞进 largeIcon —— 那会让展开卡右上角多出一个重复图标
+     * （0.10.8 实验踩过，largeIcon 是被单独画的）。所以先跟 App 图标比一张 16×16 缩略图，
+     * 像就跳过，只有「独立大图」才传。
+     */
+    private fun largeIconFromSource(n: Notification, pkg: String): Icon? {
+        val e = n.extras ?: return null
+        val candidates = ArrayList<Icon>(2)
+        runCatching {
+            (e.get(Notification.EXTRA_PICTURE) as? Bitmap)?.let { candidates.add(Icon.createWithBitmap(it)) }
+        }
+        runCatching { n.largeIcon?.let { candidates.add(it) } }
+        for (c in candidates) {
+            if (!sameAsAppIcon(c, pkg)) return c
+        }
+        return null
+    }
+
+    /** pkg -> App 图标的 16×16 缩略图（用来判断源大图是不是就是 App 图标自己） */
+    private val appIconThumbCache = HashMap<String, IntArray?>()
+
+    private fun thumbOf(d: Drawable): IntArray? = runCatching {
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        d.setBounds(0, 0, 16, 16)
+        d.draw(c)
+        val px = IntArray(256)
+        bmp.getPixels(px, 0, 16, 0, 0, 16, 16)
+        px
+    }.getOrNull()
+
+    private fun appIconThumb(pkg: String): IntArray? {
+        synchronized(appIconThumbCache) {
+            if (appIconThumbCache.containsKey(pkg)) return appIconThumbCache[pkg]
+        }
+        val t = runCatching { thumbOf(packageManager.getApplicationIcon(pkg)) }.getOrNull()
+        synchronized(appIconThumbCache) { appIconThumbCache[pkg] = t }
+        return t
+    }
+
+    private fun sameAsAppIcon(icon: Icon, pkg: String): Boolean = runCatching {
+        val d = icon.loadDrawable(this) ?: return false
+        val a = thumbOf(d) ?: return false
+        val b = appIconThumb(pkg) ?: return false
+        var sum = 0
+        var n = 0
+        for (i in a.indices) {
+            val ca = a[i]
+            val cb = b[i]
+            if (((ca ushr 24) and 0xFF) < 128 && ((cb ushr 24) and 0xFF) < 128) continue
+            sum += kotlin.math.abs(((ca ushr 16) and 0xFF) - ((cb ushr 16) and 0xFF))
+            sum += kotlin.math.abs(((ca ushr 8) and 0xFF) - ((cb ushr 8) and 0xFF))
+            sum += kotlin.math.abs((ca and 0xFF) - (cb and 0xFF))
+            n += 3
+        }
+        n > 0 && sum / n < 18
+    }.getOrDefault(false)
 
     /** 图标主色缓存：pkg -> ARGB；0 表示这个包取不到主色 */
     private val iconColorCache = HashMap<String, Int>()
@@ -653,6 +718,9 @@ class BridgeListener : NotificationListenerService() {
         builder.setSmallIcon(appIcon ?: Icon.createWithResource(this, android.R.drawable.stat_notify_sync))
         // 0.10.8 实验过同时设 largeIcon（同一圆图）：展开卡片右上角**多出一个圆图标**、
         // 左侧 smallIcon 仍是系统套的圆角方容器 —— 无效且变丑，0.10.9 回退，别再试。
+        // 不过：源通知自己带的「独立大图」（商品图 / 封面 / 头像）透传是另一回事（0.10.14）——
+        // 它会被画在展开卡右上角，是想要的效果；只有「源只是把 App 图标塞进大图位」才跳过。
+        largeIconFromSource(n, pkg)?.let { builder.setLargeIcon(it) }
 
         // 点击去向：场景指定优先（"app" 打开应用首页，"url" 打开某个网页），
         // 其余情况直接复用原通知的点击意图：点胶囊就跳到那个 App 的具体页面
@@ -672,9 +740,9 @@ class BridgeListener : NotificationListenerService() {
         return runCatching { Color.parseColor(hex) }.getOrNull()
     }
 
-    /** 场景的超时时长；没写就用默认 30 分钟，夹在 1 分钟到 24 小时之间 */
+    /** 场景的超时时长；场景没写就用规则里的全局默认（0.10.14 起可配，旧文件缺省 30 分钟）；夹 1 分钟–24 小时 */
     private fun timeoutMsOf(scene: RuleEngine.Scene?): Long {
-        val minutes = (scene?.timeoutMinutes ?: (TIMEOUT_MS / 60000L).toInt()).coerceIn(1, 24 * 60)
+        val minutes = (scene?.timeoutMinutes ?: RuleEngine.defaultTimeoutMinutes()).coerceIn(1, 24 * 60)
         return minutes * 60_000L
     }
 
