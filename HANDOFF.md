@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.19` / versionCode `57`（手机上是 `0.10.18`；规则已热推到 v17，progressStyle 默认开） |
+| 当前版本 | `0.10.20` / versionCode `58`（手机上是 `0.10.18`；规则已热推到 v18） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -112,6 +112,19 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v18（2026-12-18 深夜）：抄 NowBridge 的 A 组（打车 / 高铁航班 / 正则升级 / 阶段模型）
+
+用户决定「剔除 C 组，A/B/D 保留，今天把 A 做完」。`0.10.20` 完成 A1–A4：
+- **A1 taxi 打车场景**：keywords 打车/网约车/快车/…/司机已接单/行程中/车牌…；valuePatterns 车牌；shortText 车牌 / 距您N米 / N分钟 / 状态；timeout 60
+- **A2 transit 高铁 / 航班**：keywords 检票口/登机口/候车/车次/航班/值机…；valuePatterns 车次/航班号/检票口登机口；shortText 路线→/车次/航班号/检票口/时间；timeout 90
+- 场景顺序 **code → nav → transit → taxi → delivery → call → download**；nav 的 keywords 清空（挪去 taxi），只靠 category=navigation；delivery 补词
+- **A3** 全局 `valuePatterns` 12 条 / `shortTextPatterns` 5 条（分钟/小时/距离/时间/状态，不用捕获组只留数字）/ `skipKeywords` +11 个营销词（满减 立减 折扣 促销 抽奖 会员日 返现 免运费 生日快乐 精选推荐 领券）
+- **A4 阶段模型**：`Scene.stages`(Regex[]) + `stageOf()`（取最大 index）→ record 的 stageIndex/stageCount；`applyProgressStyle` 在 stage.count≥3 且带进度时按阶段切段（走过的段主色、没走的主色 31% 透明 + 段交界 Point 节点）
+- 设备规则已热推到 v18（4 个场景有 stages）；App 还是 0.10.18（新场景立即可用；阶段字段/分段样式要 0.10.20）。
+- 冒烟：`_sim_v18.py` 16 条样例通过（打车/高铁/外卖/导航/验证码/取件码/取餐码 归属与短文本、阶段正确）
+
+**B 组（autoCopyCode / removeOriginal / TapBehavior / 超时语义 / per-app 定制）和 D 组（视觉宽度、skip 名单、indeterminate）待做。**
 
 ### 规则 v14（2026-12-18）：B 站、时钟进 skipPackages（样本审计结论）
 
