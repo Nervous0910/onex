@@ -548,6 +548,11 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 参考资料
 
+- **NowBridge（酷安 marlboro99，`com.nowbridge.oneui`）APK 逆向笔记**：`_study_nowbridge\NowBridge-1.0.0-逆向笔记.md`（2026-12-18）
+  —— 8 个场景（OTP/PARCEL/FOOD/TAXI/TRANSIT/NAVIGATION/PROGRESS/CUSTOM）、自动复制验证码、清原通知、
+  3 种点击行为、按 App 三模式、`avoidSamsungNativeNowBar`、`useRichProgressStyle`、网速胶囊、QS 磁贴；它用的全部正则原文。
+  拆包工具在 `tools\apk\`（androguard 已就绪，jadx+JRE 下载中）。
+
 ### 竞品 / 可借鉴（2026-12-18 由 phone 会话转来）
 
 四款 Now Bar 竞品，**全部是 LSPosed/Xposed 模块（要 root 后 hook SystemUI）**；onex 不 root、走通知监听 ⇒ 只能借产品与交互，不能借实现：

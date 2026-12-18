@@ -1,0 +1,62 @@
+﻿strings 10272 types 3535 methods 13659 classes 2784
+loaded types 3535
+
+=== own types (23) ===
+python.exe : Traceback (most recent call last):
+所在位置 行:6 字符: 1
++ & $py dex_survey.py classes.dex 2>&1 | Out-File survey.txt -Encoding  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\_study_nowbridge\dex_survey.py", line
+ 77, in <module>
+   Lcom/nowbridge/oneui/MainActivity;
+   Lcom/nowbridge/oneui/NowBridgeApp;
+   Lcom/nowbridge/oneui/model/AppOverride;
+   Lcom/nowbridge/oneui/model/AppRuleMode$Companion;
+   Lcom/nowbridge/oneui/model/AppRuleMode;
+   Lcom/nowbridge/oneui/model/BridgeSettings$Companion;
+   Lcom/nowbridge/oneui/model/BridgeSettings;
+   Lcom/nowbridge/oneui/model/ParsedEvent;
+   Lcom/nowbridge/oneui/model/RecentMirrorRecord;
+   Lcom/nowbridge/oneui/model/SceneConfig;
+   Lcom/nowbridge/oneui/model/SceneType$Companion;
+   Lcom/nowbridge/oneui/model/SceneType;
+   Lcom/nowbridge/oneui/model/TapBehavior$Companion;
+   Lcom/nowbridge/oneui/model/TapBehavior;
+   Lcom/nowbridge/oneui/service/BridgeActionReceiver$Companion;
+   Lcom/nowbridge/oneui/service/BridgeActionReceiver;
+   Lcom/nowbridge/oneui/service/NetworkSpeedService$Companion;
+   Lcom/nowbridge/oneui/service/NetworkSpeedService$screenReceiver$1;
+   Lcom/nowbridge/oneui/service/NetworkSpeedService$tickRunnable$1;
+   Lcom/nowbridge/oneui/service/NetworkSpeedService;
+   Lcom/nowbridge/oneui/service/NowBridgeListenerService$Companion;
+   Lcom/nowbridge/oneui/service/NowBridgeListenerService;
+   Lcom/nowbridge/oneui/service/NowBridgeTileService;
+
+=== own classes: methods ===
+
+Lcom/nowbridge/oneui/MainActivity;  (source=r8-map-id-dce9105e05677f49092b4c1307c1312dded59b1c91a48f855a82dfdf6cf0e2f6)
+   [direct] e
+   [virtual] k
+   [virtual] H0
+   [virtual] H0
+   [virtual] e
+   [virtual] setAccessibilityDelegate
+   [virtual] H0
+   [virtual] <init>
+   [virtual] a
+   [virtual] H0
+   [virtual] H0
+   [virtual] H0
+   [virtual] H0
+   [virtual] containsAll
+   [virtual] setFocusable
+   [virtual] f
+   [virtual] H0
+   [virtual] f
+    mname = strings[struct.unpack_from("<I", data, method_ids_off + 8 * mid + 4)[0]]
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+struct.error: unpack_from requires a buffer of at least 15239812 bytes for unpacking 4 bytes at offset 15239808 (actual
+ buffer size is 2255880)
