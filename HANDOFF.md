@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.13` / versionCode `51`（手机上是 `0.10.11`，规则已热推到 v14） |
+| 当前版本 | `0.10.14` / versionCode `52`（手机上是 `0.10.13`；手机上规则为测试版 v15，验完恢复） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -486,27 +486,28 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
    `_ci_log.py <run_id>` 拉，**先看 `e: file` 还是 `UnknownPluginException`** —— 后者是插件解析
    的偶发失败，直接 rerun，别查代码。
 
-## 待办（2026-12-18 更新）
+## 待办（2026-12-18 晚更新）
 
-状态基准：仓库 `0.10.13` / versionCode 51（CI 绿）；手机 App `0.10.11` + 规则 **v14**（热加载生效）。
-原始 4 条待办：①场景模板 ✅ ②setStyle 半成品（BigText ✅ / progressStyle 未验）③应用图标 ⏸ 搁置 ④命中统计 ✅。
+状态基准：仓库 `0.10.14` / versionCode 52（CI 绿）；手机 App `0.10.13`；手机上的规则目前是**测试版 v15**
+（`progressStyle: true`、`download` 场景 `click: url` → `https://github.com/Nervous0910/onex`），**验完要恢复成 assets v15**。
+用户已确认：一通真实来电——系统电话不再上岛 ✓（第 2 项完成）。
 
-按价值排序（「墙钟」含构建、装机、真机验证）：
+已做 / 已复核（2026-12-18）：
+- **2 真机来电回归** ✅ 用户已验证
+- **6 判定历史去重 / 统计** ✅ 已复核：live 绑定 1 个；history 40 条全 distinct；60 秒内同包同理由重复 0；
+  stats 近 24h：download 147 / call 2 / delivery 0 / nav 0
+- **7 超时全局外置** ✅ 0.10.14：`rules.json` 顶层 `defaultTimeoutMinutes`（默认 30；场景自己的 `timeoutMinutes` 优先）
+- **1 大图标 / 大图透传**：0.10.14 已写（`largeIconFromSource`：`EXTRA_PICTURE` / `n.getLargeIcon()`，先与 App 图标
+  16×16 缩略图比较、相似则跳过；record 新增 `largeIcon` / `picture` 布尔）——等装机后凭真实样本验
+- **4 `progressStyle` 验证** & **5 `click: url`**：测试开关已下到手机，等 0.10.14 装机后验（Komi 更新会触发下载进度通知）
 
-1. **大图标 / 大图透传**（约 1 小时墙钟）——源通知带 `largeIcon` / `EXTRA_PICTURE` 时透传；条件化
-   「源有独立大图才设」，避免 0.10.8 那种展开卡右上角多一个图标（largeIcon 会被单独画出来）。
-2. **真机回归：一通真实来电**（0 成本，等电话）——确认 0.10.4+ 的「系统电话 `category=call` 跳过」仍生效
-   （判定理由应写「通话：系统自带实时窗，不接管」）；v12 改过场景顺序，要复核。
-3. **验证码 / 取件码场景真实样本**（0 成本，等样本）——规则镜像验证过，真机没被真实验证码通知撞过；
+仍需做（按价值排序）：
+1. **装 0.10.14 并验 1 / 4 / 5**（Komi 更新触发下载通知 → 看 progressStyle 效果、click=url 的 contentIntent）；
+   大图标等一个带独立大图的源头样本（看 record 的 `largeIcon`/`picture`，或看展开卡右上角有没有图）。**验完恢复设备规则**。
+2. **验证码 / 取件码场景真实样本**（0 成本，等样本）——规则镜像验证过，真机没被真实验证码通知撞过；
    微信语音通话走「通话」场景也只是镜像/记录推算，未见现场。
-4. **`progressStyle` 验证**（20–30 分钟）——`rules.json` 的 `"progressStyle": true` 看下载进度条；不行保持关。
-5. **`click: app / url` 场景点击去向**（约 20 分钟）——目前都写 `source`，另两个没在真机验过。
-6. **复核 0.10.3 的判定历史去重 / 统计不再翻倍**（10 分钟）——绑定已清到 1，重跑看一遍即可。
-7. **超时时长外置成 rules 全局字段**（10 分钟）——现在只有场景各自覆盖，无场景命中仍写死 30 分钟。
-8. **应用图标**（约 20 分钟）——用户 2026-12-13 说先搁置，未动。
-9. **周期审计**（每 ~3 天跑一次 `_audit_rules.py`）——最近一次：3 天 11132 条 → 规则 v13 会转发 641 条 →
-   v14（B 站/时钟进 skipPackages）后预计约 269 条；关注新误放（泛词子串复犯：骑手招募 / 寄件券 / 评价）。
-10. **手机版本对齐 0.10.13**——Komi 更新即可，不着急（规则已热推 v14）。
+3. **应用图标**（约 20 分钟）——用户 2026-12-13 说先搁置，未动。
+4. **周期审计**（每 ~3 天跑一次 `_audit_rules.py`）——上次：3 天 11132 条 → v13 会转发 641 条 → v14 后约 269 条。
 
 已确认做不到（不是待办）：展开态图标是 SystemUI 圆角方容器；通话加静音/扬声器/录音（源 `actions=1` 只有挂断）；
 系统原生通话实时窗无法关（只能交还系统）；胶囊主动撤销无效（靠 timeout / 源通知移除联动清除）。
