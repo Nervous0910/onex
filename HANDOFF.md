@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.14` / versionCode `52`（手机上是 `0.10.13`；手机上规则为测试版 v15，验完恢复） |
+| 当前版本 | `0.10.19` / versionCode `57`（手机上是 `0.10.18`；规则已热推到 v17，progressStyle 默认开） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -470,6 +470,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | 系统电话的通话实时窗 | 2026-12-15 起**交还给系统**（用户决定）：三星「实时窗」设置里没有可关的开关（实时通知应用列表无「通话」；实时窗页只有 实时通知/即时简报/当前模式/免打扰/手电筒…），所以代码把 `com.samsung.android.incallui` / `com.android.incallui` 的 `category=call` 通知直接跳过，理由「通话：系统自带实时窗，不接管」。**只限定这两个包** —— 微信/WhatsApp 等第三方语音通话仍走「通话」场景（规则 v9 保留该场景） |
 | 胶囊图标形状 | 0.10.7 起把 App 图标用 `BitmapShader+drawCircle` 裁成正圆当 `smallIcon`。实测（用户截图放大）：**收起胶囊是圆的 ✓**（且底色 = 图标主色）；**展开卡片仍是圆角方** —— 显示的是我们的 smallIcon 内容（高德图案而非 onex 图标），所以是 SystemUI 在展开态套了它自己的圆角方容器。0.10.8 做了实验：同时设 `largeIcon`（同一圆图），看展开卡片是否改用它 → **失败**：展开卡片右上角多出一个圆图标、左侧仍圆角方（0.10.9 已回退，别再试）。量了收起状态：胶囊高 67px r=33.5 圆心 (278.5,76)；图标圆 67×67 r=33.5 圆心 (278,76) → 圆心差 0.5px，**同心同半径**。结论：展开态的图标容器是 SystemUI 的，通知侧改不动 |
 | 同一个 App 两张卡 | 0.9.6 修：转发前用 `activeNotifications` 查同包是否已有 promoted 通知，有就整包不接管。起因：Komi Store 同时挂两条通知，非 promoted 那条被当成「带进度」转了 |
+| 同时多个胶囊（多槽 0.10.19） | 以前所有转发共用一个 id 2001，后到的顶掉前一条（用户 2026-12-18 实测：京东外卖 21:29:26 上岛，21:32:05 GitHub Store 下载一来就把它顶掉）。0.10.19 改按「场景id\|包名」分槽：`notifyIdOf(slot)=2001+(hash&0x7fffffff)%8000` 稳定 id，同槽新状态覆盖旧卡、不同槽可共存。**待真机验证**（还要看三星是否限制同一 App 只有一张 promoted 卡） |
 | 按钮能不能点 | **未验证**。那是 InCallUI 的 `PendingIntent`，第三方重新发布后是否可执行要真机试。0.9.5 起记录里会写每个按钮的标题 / 有没有 intent / `creatorPackage`，下次来电直接看记录+点一下就知道 |
 | 标题正文重复 | 0.9.5 起，源通知 title == text 时正文留空（来电实测两者都是「中国联通」），不再把胶囊第二行拿去重复 |
 
