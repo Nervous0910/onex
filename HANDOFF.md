@@ -486,10 +486,18 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
    `_ci_log.py <run_id>` 拉，**先看 `e: file` 还是 `UnknownPluginException`** —— 后者是插件解析
    的偶发失败，直接 rerun，别查代码。
 
-## 待办（2026-12-18 夜更新）
+## 待办（2026-12-18 深夜更新）
 
-状态基准：仓库 `0.10.14` / versionCode 52（CI 绿）；手机 App **`0.10.14`** + 规则 **v15**（已恢复正式版：`progressStyle:false`、`download` 仍是 `click: source`）。
+状态基准：仓库 `0.10.16` / versionCode 54（CI 绿）；手机 App **`0.10.14`**；手机规则为**测试版 v16**（`progressStyle: true`，验完恢复 assets v16 的 `false`）。
 用户已验证：一通真实来电——系统电话不再上岛 ✓；`progressStyle` 开启后下载进度条正常 ✓；`click: url` 点击胶囊打开了指定网页 ✓。
+
+**2026-12-18 夜：ProgressStyle 充分用上 A+B 已写进 `0.10.15`/`0.10.16`（待真机验）**
+- A（我们给）：`setStyledByProgress(true)` + `setProgressTrackerIcon(该 App 的圆形图标)`
+- B（继承源）：源通知自带 ProgressStyle 时照搬隐藏 extras —— `android.progressSegments`（Bundle: length/id/colorInt）、
+  `android.progressPoints`（Bundle: position/id/colorInt）、progressTrackerIcon / StartIcon / EndIcon、
+  styledByProgress / progress / progressIndeterminate（键名照 AOSP `ProgressStyle.addExtras`）
+- record 新增布尔 `srcProgressStyle`（源是否自带 ProgressStyle；B 的样本来源）
+- 开关仍默认关（rules.json `progressStyle:false`）；手机上现为测试版 v16 = true，待装机 0.10.16 验 A 后恢复
 
 已完成 / 已复核（2026-12-18）：
 - **2 真机来电回归** ✅ 用户已验证
@@ -503,6 +511,8 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
   16×16 缩略图比较、相似则跳过；record 新增 `largeIcon` / `picture` 布尔）——**仍待真实「独立大图」样本**
 
 仍需做（按价值排序）：
+0. **装 0.10.16 + 验 ProgressStyle A**（约 2 分钟）：Komi 更新 → 下载时看进度点有没有 App 圆形追踪图标、进度条正常；
+   我 dumpsys 核对后把设备规则恢复成 `progressStyle:false`。**B 无样本**：等 `srcProgressStyle:true` 的记录出现再验。
 1. **验 1 大图标 / 大图透传**（等一个源通知带独立大图的样本——看 record 的 `largeIcon` / `picture`，或看展开卡右侧有没有图）
    —— 尤其要确认 0.10.14 没有把「只是 App 图标」的源大图误传（会把 0.10.8 的重复图标带回来）。
 2. **验证码 / 取件码场景真实样本**（0 成本，等样本）——规则镜像验证过，真机没被真实验证码通知撞过；
