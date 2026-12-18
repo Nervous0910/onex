@@ -686,8 +686,9 @@ class BridgeListener : NotificationListenerService() {
         if (n.`when` > 0L) builder.setWhen(n.`when`)
         // 场景配色优先；没指定就沿用源通知的颜色，两者都没有就不设
         // 颜色优先级：场景显式指定的 color > App 图标主色（动态）> 源通知自带的颜色
+        // 过亮的颜色会先做对比度保护（0.10.18）：浅黄/浅绿做胶囊底时白字看不清
         val color = sceneColorOf(scene) ?: iconColorOf(pkg) ?: n.color.takeIf { it != 0 }
-        if (color != null) builder.setColor(color)
+        if (color != null) builder.setColor(contrastSafeColor(color))
         n.category?.let { builder.setCategory(it) }
 
         val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
@@ -746,6 +747,39 @@ class BridgeListener : NotificationListenerService() {
         nm.notify(NOTIFY_ID, builder.build())
         lastForwardedPkg = pkg
         lastForwardedId = sbn.id
+    }
+
+    /**
+     * 颜色对比度保护（2026-12-18）：胶囊底色取自图标主色后偶尔会很浅（浅黄/浅绿/浅灰蓝…），
+     * 白字在上面看不清，深色背景与 AOD 上更明显。按 WCAG 相对亮度把「过亮」的颜色按比例压暗
+     * （色相不变），直到与白色对比度 ≥ 3:1（大号文字 AA，等价于相对亮度 ≤ 0.30）。
+     * 偏暗的颜色不动（白字在深底上没问题）。
+     */
+    private fun contrastSafeColor(color: Int): Int {
+        val r = (color shr 16) and 0xFF
+        val g = (color shr 8) and 0xFF
+        val b = color and 0xFF
+        if (relativeLuminance(r, g, b) <= 0.30) return color
+        var f = 1.0
+        var rr = r
+        var gg = g
+        var bb = b
+        while (f > 0.05) {
+            f *= 0.94
+            rr = (r * f + 0.5).toInt()
+            gg = (g * f + 0.5).toInt()
+            bb = (b * f + 0.5).toInt()
+            if (relativeLuminance(rr, gg, bb) <= 0.30) break
+        }
+        return Color.rgb(rr, gg, bb)
+    }
+
+    private fun relativeLuminance(r: Int, g: Int, b: Int): Double {
+        fun ch(v: Int): Double {
+            val s = v / 255.0
+            return if (s <= 0.04045) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
     }
 
     /** 场景配色的十六进制字符串 → 颜色；没写或写错都返回 null（退回源通知的颜色） */
