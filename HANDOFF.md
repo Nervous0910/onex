@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.11` / versionCode `49`（手机上是 `0.10.9`，规则已热推到 v12） |
+| 当前版本 | `0.10.12` / versionCode `50`（手机上是 `0.10.11`，规则已热推到 v13） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -112,6 +112,17 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v13（2026-12-18）：泛词「寄件」吃到了营销文案
+
+支付宝 10:39 的「你有芝麻粒待积攒 / …芝麻粒可兑换**寄件券**…」上了实时窗。设备记录 + 规则复算：
+skip 无命中、scene 无命中、**forwardKeywords 的「寄件」子串命中「寄件券」**。
+
+- `forwardKeywords`：删掉 `寄件` → 换具体词 `预约寄件` / `上门取件` / `寄件成功` / `寄件订单`
+- `skipKeywords` += `芝麻粒`（兜底）
+
+**教训：关键词是子串匹配，越短越泛越容易吃营销词** —— 骑手 → 骑手招募（v12 补 `招募/招聘`）；
+寄件 → 寄件券（v13）。以后加 forwardKeywords 先想「它会不会出现在营销文案里」。
 
 ### 规则 v12（2026-12-17）：打车词搬去「导航」+ 场景顺序改了
 
