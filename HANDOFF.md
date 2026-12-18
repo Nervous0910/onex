@@ -488,7 +488,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 待办（2026-12-18 深夜更新）
 
-状态基准：仓库 `0.10.16` / versionCode 54（CI 绿）；手机 App **`0.10.14`**；手机规则为**测试版 v16**（`progressStyle: true`，验完恢复 assets v16 的 `false`）。
+状态基准：仓库 `0.10.16` / versionCode 54（CI 绿）；手机 App **`0.10.16`**；手机规则为**测试版 v16**（`progressStyle: true`，待确认追踪图标后恢复 assets v16 的 `false`）。
 用户已验证：一通真实来电——系统电话不再上岛 ✓；`progressStyle` 开启后下载进度条正常 ✓；`click: url` 点击胶囊打开了指定网页 ✓。
 
 **2026-12-18 夜：ProgressStyle 充分用上 A+B 已写进 `0.10.15`/`0.10.16`（待真机验）**
@@ -511,8 +511,10 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
   16×16 缩略图比较、相似则跳过；record 新增 `largeIcon` / `picture` 布尔）——**仍待真实「独立大图」样本**
 
 仍需做（按价值排序）：
-0. **装 0.10.16 + 验 ProgressStyle A**（约 2 分钟）：Komi 更新 → 下载时看进度点有没有 App 圆形追踪图标、进度条正常；
-   我 dumpsys 核对后把设备规则恢复成 `progressStyle:false`。**B 无样本**：等 `srcProgressStyle:true` 的记录出现再验。
+0. **ProgressStyle A 现场确认（追踪图标有没有）**：手机已 0.10.16 + 测试规则 v16 `progressStyle:true`；
+   用户 2026-12-18 更新后用浏览器下载测过：**进度条正常 ✓**（注意：Komi 更新过程中的下载跑的是旧版代码，不算）。
+   还没确认：**进度点上有没有 App 的圆形追踪图标**（A 新增的可见件）——等用户答；之后恢复设备规则 `progressStyle:false`。
+   **B 无样本**：等 `srcProgressStyle:true` 的记录出现再验。
 1. **验 1 大图标 / 大图透传**（等一个源通知带独立大图的样本——看 record 的 `largeIcon` / `picture`，或看展开卡右侧有没有图）
    —— 尤其要确认 0.10.14 没有把「只是 App 图标」的源大图误传（会把 0.10.8 的重复图标带回来）。
 2. **验证码 / 取件码场景真实样本**（0 成本，等样本）——规则镜像验证过，真机没被真实验证码通知撞过；
