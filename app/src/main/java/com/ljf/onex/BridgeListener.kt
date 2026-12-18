@@ -158,10 +158,8 @@ class BridgeListener : NotificationListenerService() {
         val obj = sbn ?: return
         val pkg = obj.packageName ?: return
         if (pkg == SELF_PKG) return
-        if (pkg != lastForwardedPkg) return
-        lastForwardedPkg = null
-        lastForwardedId = 0
-        cancelForwarded(this)
+        // 0.10.19：多槽之后同一个包可能同时挂着几张卡，按源通知 id 精确撤（只撤这条源通知对应的那张）
+        cancelIfShowing(pkg, obj.id)
     }
 
     /** 源通知是否已经带 promoted 标记（即源 App 自己就在用实时窗） */
@@ -297,10 +295,18 @@ class BridgeListener : NotificationListenerService() {
      * 为什么要比 id：同一个 App 可能同时挂多条通知，只按包名撤会把别的通知的卡也撤了。
      */
     private fun cancelIfShowing(pkg: String, id: Int) {
-        if (lastForwardedPkg != pkg || lastForwardedId != id) return
-        lastForwardedPkg = null
-        lastForwardedId = 0
-        runCatching { cancelForwarded(this) }
+        val toCancel = ArrayList<Int>()
+        synchronized(forwardedSlots) {
+            val it = forwardedSlots.entries.iterator()
+            while (it.hasNext()) {
+                val slot = it.next().value
+                if (slot.pkg == pkg && slot.srcId == id) {
+                    toCancel.add(slot.notifyId)
+                    it.remove()
+                }
+            }
+        }
+        for (nid in toCancel) runCatching { cancelForwardedId(this, nid) }
     }
 
     private fun record(sbn: StatusBarNotification, title: String, text: String) {
@@ -400,13 +406,22 @@ class BridgeListener : NotificationListenerService() {
             "com.android.incallui"
         )
 
-        /** 当前正在转发谁的通知；原通知被撤时用来判断要不要收掉胶囊 */
-        @Volatile
-        var lastForwardedPkg: String? = null
+        /**
+         * 0.10.19：从「一个全局槽（id 2001）」改成「按 场景+包名 分槽」。
+         * 用户实测：京东外卖挂在实时窗时，下载的实时窗一出来就把外卖顶掉了——两条都 notify(2001)。
+         * 现在每个槽有稳定 id（notifyIdOf），不同场景/不同 App 的卡可以同时在实时窗里；
+         * 同一个槽的新状态仍然覆盖旧卡（同一 id 覆盖）。
+         */
+        private class ForwardedSlot(val pkg: String, val srcId: Int, val notifyId: Int)
 
-        /** 当前转发的是那个包的哪一条通知（撤旧卡时按 id 精确匹配） */
-        @Volatile
-        var lastForwardedId: Int = 0
+        /** slotKey -> 最近一次转发 */
+        private val forwardedSlots = HashMap<String, ForwardedSlot>()
+
+        /** 槽位 key：场景 id + 包名（没有场景时用 auto） */
+        fun slotKeyOf(sceneId: String?, pkg: String): String = (sceneId ?: "auto") + "|" + pkg
+
+        /** 槽位 → 通知 id：2001..10000 内按字符串 hash 固定（重启不变；常见槽位实测无碰撞） */
+        fun notifyIdOf(slotKey: String): Int = NOTIFY_ID + (slotKey.hashCode() and 0x7fffffff) % 8000
 
         fun logFileOf(ctx: Context): File = File(ctx.filesDir, LOG_NAME)
 
@@ -418,7 +433,19 @@ class BridgeListener : NotificationListenerService() {
          * 所以先用一条同 id 的普通通知把它顶掉（去掉 promoted / ongoing 属性、1 毫秒后自动过期），
          * 再补一次 cancel。两步任意一步生效都能清掉。
          */
+        /** 撤掉所有转发出去的卡（关转发开关 /「清空」按钮用） */
         fun cancelForwarded(ctx: Context) {
+            val ids = synchronized(forwardedSlots) {
+                val l = forwardedSlots.values.map { it.notifyId }.distinct()
+                forwardedSlots.clear()
+                l
+            }
+            // 老版本单槽的 2001 也顺手清一下（升级后可能还留着）
+            for (id in (ids + NOTIFY_ID).distinct()) runCatching { cancelForwardedId(ctx, id) }
+        }
+
+        /** 撤掉某一个 id 的转发通知（0.10.19：多槽后按 id 撤） */
+        fun cancelForwardedId(ctx: Context, notifyId: Int) {
             val app = ctx.applicationContext
             val nm = app.getSystemService(NotificationManager::class.java) ?: return
             runCatching {
@@ -431,9 +458,9 @@ class BridgeListener : NotificationListenerService() {
                 if (Build.VERSION.SDK_INT >= 36) {
                     builder.setRequestPromotedOngoing(false)
                 }
-                nm.notify(NOTIFY_ID, builder.build())
+                nm.notify(notifyId, builder.build())
             }
-            nm.cancel(NOTIFY_ID)
+            nm.cancel(notifyId)
         }
     }
 
@@ -744,9 +771,12 @@ class BridgeListener : NotificationListenerService() {
             builder.setContentIntent(click)
         }
 
-        nm.notify(NOTIFY_ID, builder.build())
-        lastForwardedPkg = pkg
-        lastForwardedId = sbn.id
+        // 0.10.19：按「场景 + 包名」分槽。同一个槽的新状态覆盖旧卡（同一个 id）；
+        // 不同槽（外卖 vs 下载）各有各的 id → 两张实时窗可以同时存在，不再互相顶掉。
+        val slotKey = slotKeyOf(scene?.id, pkg)
+        val notifyId = notifyIdOf(slotKey)
+        nm.notify(notifyId, builder.build())
+        synchronized(forwardedSlots) { forwardedSlots[slotKey] = ForwardedSlot(pkg, sbn.id, notifyId) }
     }
 
     /**
