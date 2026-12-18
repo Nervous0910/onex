@@ -15,8 +15,8 @@ android {
         applicationId = "com.ljf.onex"
         minSdk = 26
         targetSdk = 36
-        versionCode = 52
-        versionName = "0.10.14"
+        versionCode = 53
+        versionName = "0.10.15"
     }
 
     buildFeatures {

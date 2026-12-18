@@ -366,6 +366,17 @@ class BridgeListener : NotificationListenerService() {
         /** API 36.1 的胶囊短文本字段；用字符串 key 取，避免依赖编译期常量 */
         const val KEY_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
 
+        // ProgressStyle 的隐藏 extras 键（照 AOSP Notification.ProgressStyle.addExtras 抄的）：
+        // 源通知自己用 ProgressStyle 时会把这些写进 extras，0.10.15 的 inheritSourceProgressStyle 读它
+        const val KEY_PS_SEGMENTS = "android.progressSegments"
+        const val KEY_PS_POINTS = "android.progressPoints"
+        const val KEY_PS_TRACKER_ICON = "android.progressTrackerIcon"
+        const val KEY_PS_START_ICON = "android.progressStartIcon"
+        const val KEY_PS_END_ICON = "android.progressEndIcon"
+        const val KEY_PS_STYLED = "android.styledByProgress"
+        const val KEY_PS_PROGRESS = "android.progress"
+        const val KEY_PS_INDETERMINATE = "android.progressIndeterminate"
+
         private val recentRecords = HashMap<String, Long>()
 
         /** 去重用：key = 包名|id|postTime，value = 上次处理它的时刻 */
@@ -680,7 +691,7 @@ class BridgeListener : NotificationListenerService() {
         val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val cur = e.getInt(Notification.EXTRA_PROGRESS, 0)
         if (max > 0) builder.setProgress(max, cur.coerceIn(0, max), false)
-        val styledByProgress = if (max > 0) applyProgressStyle(builder, max, cur) else false
+        val styledByProgress = if (max > 0) applyProgressStyle(builder, max, cur, e, pkg) else false
 
         // 源通知用 BigTextStyle 时，长的正文在 EXTRA_BIG_TEXT 里，EXTRA_TEXT 只是被截断的那一句。
         // 不继承它，胶囊上的正文永远比源通知短一截 —— 这是「像原生」最后一块拼图。
@@ -754,27 +765,99 @@ class BridgeListener : NotificationListenerService() {
     }
 
     /**
-     * 可选：用实时窗自己的进度样式（ProgressStyle）来画进度条。默认**关**，由
-     * rules.json 的 `"progressStyle": true` 打开。
+     * 可选：用实时窗自己的进度样式（ProgressStyle）来画进度条。默认**关**，
+     * 由 rules.json 的 `"progressStyle": true` 打开（2026-12-18 真机验过：打开后进度条正常）。
      *
-     * 为什么默认关（这几个原因是查 AOSP 源码确认的，不是保守）：
+     * 0.10.15 起「充分用上」分两层：
+     *   A. 我们自己给的有意义部分：进度点追踪图标 = 该 App 的圆形图标；按进度着色开。
+     *   B. 源通知**本来就用 ProgressStyle** 时，照搬它的分段 / 节点 / 追踪图标 / 着色开关。
+     *      键名照 AOSP `ProgressStyle.addExtras`（隐藏 extras）：android.progressSegments /
+     *      android.progressPoints / android.progressTrackerIcon / android.progressStartIcon /
+     *      android.progressEndIcon / android.progress / android.progressIndeterminate /
+     *      android.styledByProgress。源没带就落回 A 的单段条。
+     *
+     * 为什么默认关（查 AOSP 源码确认，不是保守）：
      *   · 它是 `@FlaggedApi(FLAG_API_RICH_ONGOING)`，设备上开关未必启用；
-     *   · 它**没有 setProgressMax**，进度固定按 0–100 计量（mProgressSegments 为空时
-     *     `DEFAULT_PROGRESS_MAX = 100`），所以必须自己把 max 折算成百分比；
-     *   · 官方注释写明：一旦设了这个 style，`Builder.setProgress` 设的值**会被覆盖**。
-     *
-     * 也就是说它是「要么完全对、要么连进度都没有」的选项，不该拿现在唯一正常工作的
-     * 进度条去赌。等愿意在真机上验一次再打开。
+     *   · 它**没有 setProgressMax**，进度固定按 0–100 计量（无 segments 时 DEFAULT_PROGRESS_MAX=100），
+     *     所以要自己把 max 折算成百分比；
+     *   · 设了这个 style，`Builder.setProgress` 的值**会被覆盖**。
      */
-    private fun applyProgressStyle(builder: Notification.Builder, max: Int, cur: Int): Boolean {
+    private fun applyProgressStyle(
+        builder: Notification.Builder,
+        max: Int,
+        cur: Int,
+        e: Bundle,
+        pkg: String
+    ): Boolean {
         if (!RuleEngine.progressStyleEnabled()) return false
         if (Build.VERSION.SDK_INT < 36) return false
         return runCatching {
-            val scaled = ((cur.toLong() * 100L) / max.coerceAtLeast(1).toLong()).toInt().coerceIn(0, 100)
-            builder.setStyle(Notification.ProgressStyle().setProgress(scaled))
+            val style = Notification.ProgressStyle()
+            val inherited = inheritSourceProgressStyle(e, style)
+            if (!inherited) {
+                val scaled = ((cur.toLong() * 100L) / max.coerceAtLeast(1).toLong()).toInt().coerceIn(0, 100)
+                style.setStyledByProgress(true)
+                style.setProgress(scaled)
+                // A：追踪图标 = 该 App 的圆形图标；拿不到就让系统用默认
+                iconOf(pkg)?.let { style.setProgressTrackerIcon(it) }
+            }
+            builder.setStyle(style)
             true
         }.getOrDefault(false)
     }
+
+    /**
+     * B：源通知自己用了 ProgressStyle 就照搬（分段/节点只有源 App 知道真实含义：阶段、途经点）。
+     * 返回 true = 读过源 extras（哪怕分段/节点为空，progress 值也按源的走）。
+     */
+    @Suppress("DEPRECATION")
+    private fun inheritSourceProgressStyle(e: Bundle, into: Notification.ProgressStyle): Boolean {
+        if (!e.containsKey(KEY_PS_SEGMENTS) && !e.containsKey(KEY_PS_STYLED)) return false
+
+        val segments = ArrayList<Notification.ProgressStyle.Segment>()
+        for (b in bundleListOf(e, KEY_PS_SEGMENTS)) {
+            val len = b.getInt("length", 0)
+            if (len <= 0) continue
+            val seg = Notification.ProgressStyle.Segment(len).setId(b.getInt("id", 0))
+            val c = b.getInt("colorInt", 0)
+            if (c != 0) seg.setColor(c)
+            segments.add(seg)
+        }
+        if (segments.isNotEmpty()) into.setProgressSegments(segments)
+
+        val points = ArrayList<Notification.ProgressStyle.Point>()
+        for (b in bundleListOf(e, KEY_PS_POINTS)) {
+            val pt = Notification.ProgressStyle.Point(b.getInt("position", 0)).setId(b.getInt("id", 0))
+            val c = b.getInt("colorInt", 0)
+            if (c != 0) pt.setColor(c)
+            points.add(pt)
+        }
+        if (points.isNotEmpty()) into.setProgressPoints(points)
+
+        iconExtraOf(e, KEY_PS_TRACKER_ICON)?.let { into.setProgressTrackerIcon(it) }
+        iconExtraOf(e, KEY_PS_START_ICON)?.let { into.setProgressStartIcon(it) }
+        iconExtraOf(e, KEY_PS_END_ICON)?.let { into.setProgressEndIcon(it) }
+        into.setStyledByProgress(e.getBoolean(KEY_PS_STYLED, true))
+        into.setProgressIndeterminate(e.getBoolean(KEY_PS_INDETERMINATE, false))
+        into.setProgress(e.getInt(KEY_PS_PROGRESS, 0))
+        return true
+    }
+
+    /** 隐藏 extras 里的 Bundle 列表（AOSP 用 putParcelableArrayList 存的 segments / points） */
+    @Suppress("DEPRECATION")
+    private fun bundleListOf(e: Bundle, key: String): List<Bundle> {
+        val raw: List<*>? = if (Build.VERSION.SDK_INT >= 33) {
+            e.getParcelableArrayList(key, Bundle::class.java)
+        } else {
+            e.getParcelableArrayList<Bundle>(key)
+        }
+        return raw?.filterIsInstance<Bundle>() ?: emptyList()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun iconExtraOf(e: Bundle, key: String): Icon? =
+        if (Build.VERSION.SDK_INT >= 33) e.getParcelable(key, Icon::class.java)
+        else e.getParcelable(key)
 
     /**
      * 场景指定的点击去向。返回 null 表示「不覆盖」，沿用源通知的 contentIntent。
