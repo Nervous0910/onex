@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.20` / versionCode `58`（手机上是 `0.10.18`；规则已热推到 v18） |
+| 当前版本 | `0.10.21` / versionCode `59`（手机上是 `0.10.20`；规则已热推到 v19） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -112,6 +112,14 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v19（2026-12-19 凌晨）：抄 NowBridge 的 D 组（视觉宽度截断 / 避让名单 / indeterminate）
+
+- **D1 视觉宽度截断**：`RuleEngine.visualWidthOf/visualWidth/visualTruncate`（ASCII=1、CJK/全角=2，`\s+`→单空格+trim，抄 NowBridge `lo1.a/lo1.b`）；`forward()` 的 shortText 出来后按 `RuleEngine.maxPillVisualWidth()`（rules 顶层 `maxPillVisualWidth`，默认 10）截断。transit 的短文本去掉「路线」正则，改 `(05车08F)` 这类（路线宽 15 会被截坏）
+- **D2 skipPackages 避让名单**（+8，共 18）：com.samsung.android.incallui、com.samsung.android.dialer、com.samsung.android.app.telephonyui、com.android.incallui、com.android.dialer、com.sec.android.app.voicenote、com.sec.android.app.shealth、com.samsung.android.app.interpreter
+- **D3 indeterminate 进度**：`indeterminate = extras.getBoolean("android.progressIndeterminate")` → hasProgress = max>0 || indeterminate（场景 match、isPromotable 都算进行中）；`forward` 里 max==0 时 `setProgress(0,0,true)`；`applyProgressStyle(…, indeterminate)` → `setProgressIndeterminate(true).setStyledByProgress(true)`；record 加 `progressIndeterminate` 字段
+- 冒烟：`_sim_v19.py` 12 条（视觉宽度全 ≤10，场景不变）；`_sim_v18.py` 16 条（A4 阶段仍对）
+- 设备规则 v19 已热推；App 0.10.20（D2 立即可用；D1/D3 要装机 0.10.21）
 
 ### 规则 v18（2026-12-18 深夜）：抄 NowBridge 的 A 组（打车 / 高铁航班 / 正则升级 / 阶段模型）
 
