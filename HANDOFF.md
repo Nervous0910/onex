@@ -462,7 +462,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | **但超时是真的会清掉它**（2026-12-13 实测） | 上面那条「撤不掉」指的是**主动取消**。测试用 7 分钟超时转了一条品红胶囊，7 分钟后 `dumpsys` 里 `channel=nowbar_bridge_forward` 和那个颜色都归零了 —— 所以 `setTimeoutAfter` 是可靠兜底，也是清理测试残留的正道 |
 | 超时时长 | 场景能各自指定 `timeoutMinutes`；**没有场景命中时**仍是写死的 `TIMEOUT_MS`（30 分钟），还没做成全局字段 |
 | 配色 / 点击目标 | 场景已支持（`color`、`click`/`url`）；没场景命中时沿用源通知的颜色与原点击意图 |
-| 进度样式 | 默认还是普通 `setProgress`。Android 16 的 `Notification.ProgressStyle` 做成了 `rules.json` 的 `"progressStyle"` 开关，**默认关（2026-12-18 真机验过：打开后下载进度条正常，用户确认；验完已恢复默认关）**。关的理由是查 AOSP 源码确认的三条：它是 `@FlaggedApi(FLAG_API_RICH_ONGOING)`；没有 `setProgressMax`，进度固定按 0–100 算（`DEFAULT_PROGRESS_MAX = 100`），所以要自己折算百分比；官方注释写明设了它会**覆盖** `Builder.setProgress`。也就是「要么完全对、要么连进度都没有」 |
+| 进度样式 | rules v17 起**默认走 Android 16 的 `Notification.ProgressStyle`**（`rules.json` 的 `"progressStyle"` 开关，默认 true）：进度条正常 + 进度点有 App 圆形追踪图标 + 按进度着色（2026-12-18 真机验过，用户确认）。关掉开关就退回普通 `setProgress`。关的理由是查 AOSP 源码确认的三条：它是 `@FlaggedApi(FLAG_API_RICH_ONGOING)`；没有 `setProgressMax`，进度固定按 0–100 算（`DEFAULT_PROGRESS_MAX = 100`），所以要自己折算百分比；官方注释写明设了它会**覆盖** `Builder.setProgress`。也就是「要么完全对、要么连进度都没有」 |
 | 应用图标 | 还是系统默认的绿色机器人，设计稿在 `design/icons/`（用户 2026-12-13 说先搁置） |
 | 媒体播放通知 | **不转发**（0.9.4）：系统媒体面板本来就把 Spotify 这类挂进实时窗/锁屏播放器。判据是 extras 有 `android.mediaSession` 或 template 是 `MediaStyle`——**只看 category 不行**，Spotify 的 category 恰好是 `transport`，落在「进行中」名单里 |
 | 胶囊按钮 | 0.9.5 起**照搬源通知的全部按钮**（以前 `firstOrNull()` 只留第一个，来电就只剩「挂断」）。不自己设上限：源通知最多 5 个，能显示几个由系统定 |
@@ -488,7 +488,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ## 待办（2026-12-18 深夜更新）
 
-状态基准：仓库 `0.10.16` / versionCode 54（CI 绿）；手机 App **`0.10.16`**；手机规则已恢复正式 **v16**（`progressStyle:false`）。
+状态基准：仓库 `0.10.17` / versionCode 55（CI 绿）；手机 App **`0.10.16`**；手机规则已热推到 **v17**（`progressStyle: true`，默认打开）。
 用户已验证：一通真实来电——系统电话不再上岛 ✓；`progressStyle` 开启后下载进度条正常 ✓、**进度点上有 App 的圆形追踪图标 ✓（2026-12-18 用户确认“看到了”）**；`click: url` 点击胶囊打开了指定网页 ✓。
 
 **2026-12-18 夜：ProgressStyle 充分用上 A+B 已写进 `0.10.15`/`0.10.16`（A 已真机验证 ✓；B 待样本）**
@@ -497,7 +497,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
   `android.progressPoints`（Bundle: position/id/colorInt）、progressTrackerIcon / StartIcon / EndIcon、
   styledByProgress / progress / progressIndeterminate（键名照 AOSP `ProgressStyle.addExtras`）
 - record 新增布尔 `srcProgressStyle`（源是否自带 ProgressStyle；B 的样本来源）
-- 开关默认关（rules.json `progressStyle:false`）；A 验完已把手机规则恢复为 `false`
+- 开关：用户 2026-12-18 决定**默认打开** → rules v17 起 `progressStyle: true`（0.10.17；设备已热推到 v17）
 
 已完成 / 已复核（2026-12-18）：
 - **2 真机来电回归** ✅ 用户已验证
@@ -513,7 +513,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 仍需做（按价值排序）：
 0. **ProgressStyle A ✅ 已验证**（2026-12-18）：0.10.16 上浏览器下载进度条正常 + 进度点有 App 圆形追踪图标（用户确认看到了）；
    已把设备规则恢复 `progressStyle:false`。**B 无样本**：等 `srcProgressStyle:true` 的记录出现再验。
-   可选：如想让「追踪图标」常态生效，把 assets/rules.json 的 `progressStyle` 改 true（当前默认 false）。
+   ✅ 已改默认打开：rules v17 `progressStyle: true`（0.10.17 已构建，设备规则已热推到 v17）。
 1. **验 1 大图标 / 大图透传**（等一个源通知带独立大图的样本——看 record 的 `largeIcon` / `picture`，或看展开卡右侧有没有图）
    —— 尤其要确认 0.10.14 没有把「只是 App 图标」的源大图误传（会把 0.10.8 的重复图标带回来）。
 2. **验证码 / 取件码场景真实样本**（0 成本，等样本）——规则镜像验证过，真机没被真实验证码通知撞过；
