@@ -1,4 +1,4 @@
-# onex 交接文档
+﻿# onex 交接文档
 
 给接手这个项目的会话看。**看完这份就能独立干活，不需要再问人。**
 
@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.21` / versionCode `59`（手机上是 `0.10.20`；规则已热推到 v19） |
+| 当前版本 | `0.10.22` / versionCode `60`（手机上是 `0.10.21`；规则已热推到 v20） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -112,6 +112,24 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v20（2026-12-19 晚）：三星生活助手（Samsung Assistant）的滴滴行程通知别再上岛
+
+用户报：今天下午打车，滴滴自己的实时窗直接上了（原生支持），但三星生活助手采集滴滴数据又生成一个通知，结果我们的 taxi 场景把它也转上岛 → 多出来一张。
+
+查证（手机记录，2026-12-19）：
+- `com.samsung.android.app.sreminder`（APK label = **Samsung Assistant**，即三星生活助手）今天的 `CHANNEL_ID_NOW_BAR` 41 条全是滴滴数据：
+  `正在前往目的地`（26）· `沪EJF250·白色`（7）· `正在呼叫4种车型` · `即将到达终点` · `沪BA56160·灰色` ……（flags 0，非 ongoing、非 promoted）
+- 它们命中了我们 v18 的 taxi 场景关键词（正在呼叫/前往目的地/行程中/车牌 valuePattern）→ `forward()` → 上岛。
+  `onex_scene_stats` 的 taxi 近 24h **91 次** 大半就是这么来的（并不是真打车通知）
+- 滴滴自己的通知（`com.sdu.didi.psnger`）记录里一条都没有 → 它走的是原生实时窗，没经过我们（`isPromotedOngoing`/`pkgHasPromotedNotification` 本来就会拦）；**重复的那张全是生活助手**
+- 另发现 v18 taxi 的泛词「距您/距离您」会抢在外卖前面把「骑手距您 350 米…」判成打车（taxi 在 delivery 前）→ 一并修
+
+改（规则 v20，已热推手机）：
+- `skipPackages += com.samsung.android.app.sreminder`（共 19 个）
+- taxi `keywords`：去掉 `距您`、`距离您` → 换成 `司机距您`、`司机距离您`
+- 冒烟：sreminder 今天 49 条全部「跳过包名」；`骑手距您 350 米` → 外卖/快递；滴滴 `司机距您 400 米`/`司机已接单`/`行程中` → 打车不变
+- 历史 taxi 统计里被 sreminder 灌的 91 次会在 24h 滚掉，不用动
 
 ### 规则 v19（2026-12-19 凌晨）：抄 NowBridge 的 D 组（视觉宽度截断 / 避让名单 / indeterminate）
 
