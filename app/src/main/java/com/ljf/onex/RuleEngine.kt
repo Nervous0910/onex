@@ -50,6 +50,10 @@ object RuleEngine {
         val stages: List<Regex>,
         val colorHex: String?,
         val timeoutMinutes: Int,
+        /** B4：进行中也按 timeoutMinutes 倒计时（默认 false = 进行中不计时，完成后才开始倒计时） */
+        val applyTimeoutWhileActive: Boolean,
+        /** B2：上岛后把通知栏里的原通知清掉（只清 App 允许清除的；默认 false） */
+        val removeOriginal: Boolean,
         val click: String,
         val url: String?
     ) {
@@ -101,6 +105,13 @@ object RuleEngine {
             if (stages.isNotEmpty()) parts.add("按 " + stages.size + " 个阶段")
             if (wantsProgress) parts.add("带进度条")
             if (wantsOngoing) parts.add("常驻通知")
+            if (applyTimeoutWhileActive) parts.add("进行中也计时")
+            if (removeOriginal) parts.add("上岛后清原通知")
+            when (click) {
+                "dismiss_only" -> parts.add("点一下只关胶囊")
+                "open_and_dismiss" -> parts.add("点开并关胶囊")
+                "open_and_keep" -> parts.add("点开保留胶囊")
+            }
             return if (parts.isEmpty()) "没有匹配条件，不会生效" else parts.joinToString(" · ")
         }
 
@@ -324,6 +335,8 @@ object RuleEngine {
             },
             colorHex = o.optString("color").takeIf { it.isNotBlank() },
             timeoutMinutes = o.optInt("timeoutMinutes", 30),
+            applyTimeoutWhileActive = o.optBoolean("applyTimeoutWhileActive", false),
+            removeOriginal = o.optBoolean("removeOriginal", false),
             click = o.optString("click", "source").ifBlank { "source" },
             url = o.optString("url").takeIf { it.isNotBlank() }
         )

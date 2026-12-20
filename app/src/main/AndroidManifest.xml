@@ -31,6 +31,11 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- B3：胶囊「点一下只关 / 打开并关」的广播接收器（只接收自己 PendingIntent 的显式广播） -->
+        <receiver
+            android:name=".BridgeActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

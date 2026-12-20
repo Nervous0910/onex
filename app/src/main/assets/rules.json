@@ -1,5 +1,5 @@
 {
-  "version": 20,
+  "version": 21,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -124,7 +124,8 @@
         "(?:取餐码|取餐号|取单号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})"
       ],
       "timeoutMinutes": 10,
-      "click": "source"
+      "click": "dismiss_only",
+      "removeOriginal": true
     },
     {
       "id": "nav",
@@ -328,5 +329,6 @@
   "note17": "v18（2026-12-18，抄 NowBridge 的 A 组）：① A1 新增「打车」场景（车牌/司机已接单/行程中…，4 阶段）；② A2 新增「高铁 / 航班」场景（车次/航班号/检票口/登机口/候车…，4 阶段）；③ A3 全局 valuePatterns/shortTextPatterns 换成 NowBridge 级宽词表（OTP/取件码/取餐码/驿站/航班/车次/检票口/座位/分隔码/车牌），skipKeywords 补 满减/立减/折扣/促销/抽奖/会员日/返现/免运费/生日快乐/精选推荐/领券；④ A4 阶段模型：每个场景可写 stages（正则数组，按序=阶段 1..N），命中取最大 index；目前阶段用于 record 的 stageIndex/stageCount 和 ProgressStyle 分段（有进度时）。顺序：code → nav → transit → taxi → delivery → call → download。",
   "maxPillVisualWidth": 10,
   "note18": "v19（2026-12-19，抄 NowBridge 的 D 组）：D1 新增 maxPillVisualWidth:10（胶囊短文本按视觉宽度截断：ASCII=1、CJK=2，抄 lo1.a/lo1.b；transit 短文本改用 05车08F）；D2 skipPackages 补避让名单：samsung.android.incallui / samsung.android.dialer / samsung.android.app.telephonyui / android.incallui / android.dialer / sec.android.app.voicenote / sec.android.app.shealth / samsung.android.app.interpreter；D3 indeterminate 进度由代码支持（progressIndeterminate / ProgressStyle.setProgressIndeterminate）。",
-  "note19": "v20（2026-12-19）：skipPackages += com.samsung.android.app.sreminder（Samsung Assistant / 三星生活助手，它的 CHANNEL_ID_NOW_BAR 会从滴滴采数据生成通知——正在前往目的地/沪EJF250·白色/正在呼叫4种车型——didi 自己有原生实时窗，这些经 onex taxi 场景上岛就是多出来的第二张）。taxi keywords 去掉泛词「距您/距离您」（会误吃外卖「骑手距您」），换成「司机距您/司机距离您」。"
+  "note19": "v20（2026-12-19）：skipPackages += com.samsung.android.app.sreminder（Samsung Assistant / 三星生活助手，它的 CHANNEL_ID_NOW_BAR 会从滴滴采数据生成通知——正在前往目的地/沪EJF250·白色/正在呼叫4种车型——didi 自己有原生实时窗，这些经 onex taxi 场景上岛就是多出来的第二张）。taxi keywords 去掉泛词「距您/距离您」（会误吃外卖「骑手距您」），换成「司机距您/司机距离您」。",
+  "note20": "v21（2026-12-20）：B 组 4/2/3。场景新字段：applyTimeoutWhileActive（默认 false：进行中不计时，到 100%/最后阶段/非常驻后才按 timeoutMinutes 倒计时；true 才一上岛就算）；removeOriginal（默认 false，上岛后清通知栏原通知，只清可清的）；click 新增 dismiss_only（点一下只关胶囊）与 open_and_dismiss（打开并关胶囊），open_and_keep 为打开并保留。timeoutMinutes / defaultTimeoutMinutes 允许 0 = 永不过期。本版 code 场景开了 removeOriginal + click=dismiss_only。"
 }

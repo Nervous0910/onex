@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -34,6 +35,16 @@ import java.io.File
  */
 class BridgeListener : NotificationListenerService() {
 
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val sbnObj = sbn ?: return
         val pkg = sbnObj.packageName ?: return
@@ -59,6 +70,12 @@ class BridgeListener : NotificationListenerService() {
         if (Build.VERSION.SDK_INT < 36) return
         if (!prefs.getBoolean(KEY_FORWARD, false)) return
         if (title.isEmpty() && text.isEmpty()) return
+
+        // B3：用户点过「只关胶囊 / 打开并关胶囊」的常驻通知，后续进度更新不再把它弹回来
+        if (isUserDismissed(pkg, sbnObj.id)) {
+            rememberDecision(prefs, pkg, title, RuleEngine.Decision(false, "用户已点掉胶囊"))
+            return
+        }
 
         // 源通知本身已经是实时窗（promoted ongoing）：不接管，让它自己上岛。
         // 系统直接渲染原生实时窗的效果永远比我们二次转发好，抢过来只会互相顶掉。
@@ -161,6 +178,9 @@ class BridgeListener : NotificationListenerService() {
         val obj = sbn ?: return
         val pkg = obj.packageName ?: return
         if (pkg == SELF_PKG) return
+        clearUserDismissed(pkg, obj.id)
+        // B2：这条源通知如果是我们自己为了「清原通知」而 cancel 的，胶囊要留着
+        if (isSelfCancelled(obj.key)) return
         // 0.10.19：多槽之后同一个包可能同时挂着几张卡，按源通知 id 精确撤（只撤这条源通知对应的那张）
         cancelIfShowing(pkg, obj.id)
     }
@@ -385,6 +405,15 @@ class BridgeListener : NotificationListenerService() {
         const val LOG_NAME = "notifications.jsonl"
         const val RECORD_WINDOW_MS = 60_000L
         const val TIMEOUT_MS = 30 * 60 * 1000L
+        /** B2：自己 cancel 源通知后，等回调 onNotificationRemoved 的最长认领时间 */
+        const val SELF_CANCEL_TTL_MS = 10_000L
+        /** B3：用户点掉的常驻通知记多久（正常会在源通知被移除时清掉，这只是兜底） */
+        const val USER_DISMISS_TTL_MS = 12 * 60 * 60 * 1000L
+
+        /** 当前活着的监听服务（BridgeActionReceiver 用它撤卡 / 记「用户点掉了」） */
+        @Volatile
+        var instance: BridgeListener? = null
+            private set
 
         /** API 36.1 的胶囊短文本字段；用字符串 key 取，避免依赖编译期常量 */
         const val KEY_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
@@ -404,6 +433,12 @@ class BridgeListener : NotificationListenerService() {
 
         /** 去重用：key = 包名|id|postTime，value = 上次处理它的时刻 */
         private val recentDeliveries = HashMap<String, Long>()
+
+        /** B2：刚由我们自己 cancel 掉的源通知 key → 时间戳（跨监听器实例共享；保留到 TTL 以吃掉重复回调） */
+        private val selfCancelledKeys = HashMap<String, Long>()
+
+        /** B3：用户手动点掉的「常驻」源通知（"pkg|id"）→ 时间戳；源通知被移除时清掉 */
+        private val userDismissedSources = HashMap<String, Long>()
 
         /** 系统认为「正在进行」的通知类别 */
         private val ONGOING_CATEGORIES = setOf(
@@ -487,6 +522,98 @@ class BridgeListener : NotificationListenerService() {
      * 再额外 setLargeIcon 就会变成左右各一个同样的图标。
      */
     private val iconCache = HashMap<String, Icon?>()
+
+    private fun markSelfCancel(key: String) {
+        val now = System.currentTimeMillis()
+        synchronized(selfCancelledKeys) {
+            selfCancelledKeys.entries.removeAll { now - it.value > SELF_CANCEL_TTL_MS }
+            selfCancelledKeys[key] = now
+        }
+    }
+
+    /** 不删除时间戳：同一条源通知移除回调可能被投递多次，TTL 内都算自导自演 */
+    private fun isSelfCancelled(key: String): Boolean {
+        val now = System.currentTimeMillis()
+        return synchronized(selfCancelledKeys) {
+            val t = selfCancelledKeys[key]
+            if (t == null) {
+                false
+            } else if (now - t > SELF_CANCEL_TTL_MS) {
+                selfCancelledKeys.remove(key)
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    private fun isUserDismissed(pkg: String, srcId: Int): Boolean {
+        val now = System.currentTimeMillis()
+        val key = "$pkg|$srcId"
+        return synchronized(userDismissedSources) {
+            val t = userDismissedSources[key]
+            if (t == null) {
+                false
+            } else if (now - t > USER_DISMISS_TTL_MS) {
+                userDismissedSources.remove(key)
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    private fun markUserDismissed(pkg: String, srcId: Int) {
+        val now = System.currentTimeMillis()
+        synchronized(userDismissedSources) {
+            if (userDismissedSources.size > 64) {
+                userDismissedSources.entries.removeAll { now - it.value > USER_DISMISS_TTL_MS }
+            }
+            userDismissedSources["$pkg|$srcId"] = now
+        }
+    }
+
+    private fun clearUserDismissed(pkg: String, srcId: Int) {
+        synchronized(userDismissedSources) { userDismissedSources.remove("$pkg|$srcId") }
+    }
+
+    /**
+     * B3：接收器的「点掉胶囊」入口。撤掉对应槽的胶囊；如果源通知还在且是常驻/带进度的，
+     * 记下「用户点掉了」→ 它后续的进度更新不再把胶囊弹回来（源通知被移除时清掉这条记忆）。
+     */
+    internal fun dismissFromUser(notifyId: Int) {
+        var removed: ForwardedSlot? = null
+        synchronized(forwardedSlots) {
+            val it = forwardedSlots.entries.iterator()
+            while (it.hasNext()) {
+                val e = it.next()
+                if (e.value.notifyId == notifyId) {
+                    removed = e.value
+                    it.remove()
+                    break
+                }
+            }
+        }
+        val slot = removed
+        if (slot != null && activeOngoingSource(slot.pkg, slot.srcId)) {
+            markUserDismissed(slot.pkg, slot.srcId)
+        }
+        runCatching { cancelForwardedId(applicationContext, notifyId) }
+    }
+
+    /** 源通知是否还挂着且正在「进行中」（常驻或带进度）——决定点掉后要不要压住后续更新 */
+    private fun activeOngoingSource(pkg: String, srcId: Int): Boolean = runCatching {
+        val list = activeNotifications
+        list != null && list.any { s ->
+            if (s.packageName != pkg || s.id != srcId) return@any false
+            val nn = s.notification
+            val se = nn.extras
+            val ong = (nn.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            val prog = se != null && (se.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
+                se.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false))
+            ong || prog
+        }
+    }.getOrDefault(false)
 
     private fun iconOf(pkg: String): Icon? {
         synchronized(iconCache) {
@@ -723,8 +850,6 @@ class BridgeListener : NotificationListenerService() {
             .setOngoing(true)
             .setShortCriticalText(shortText.toString())
             .setRequestPromotedOngoing(true)
-            // 兜底过期：三星上主动撤销不一定生效，别让胶囊永久占着实时窗
-            .setTimeoutAfter(timeoutMsOf(scene))
 
         // 尽量沿用源通知的语义字段：副标题、时间、颜色、分类、进度、第一个按钮。
         // 原生 App 的实时窗之所以"看着对"，就是因为它把这些字段都填了，而不是只填标题正文。
@@ -748,6 +873,14 @@ class BridgeListener : NotificationListenerService() {
         }
         // A4：阶段信息（场景 stages 命中；只用于 ProgressStyle 分段与记录，不影响是否上岛）
         val stageInfo = scene?.stageOf(title, text)
+        // B4 超时语义（照 NowBridge 的 applyTimeoutWhileActive）：
+        //   默认「进行中不计时，完成后才开始倒计时」；场景写了 applyTimeoutWhileActive:true 才从一上岛就计时。
+        //   timeoutMinutes = 0 表示永不过期。
+        val timeoutMs = timeoutMsOf(scene)
+        val terminal = isTerminalEvent(n, max, cur, indeterminate, stageInfo)
+        if (timeoutMs > 0 && (scene?.applyTimeoutWhileActive == true || terminal)) {
+            builder.setTimeoutAfter(timeoutMs)
+        }
         val styledByProgress = if (max > 0 || indeterminate) {
             applyProgressStyle(builder, max, cur, e, pkg, stageInfo, color, indeterminate)
         } else false
@@ -793,19 +926,45 @@ class BridgeListener : NotificationListenerService() {
         // 它会被画在展开卡右上角，是想要的效果；只有「源只是把 App 图标塞进大图位」才跳过。
         largeIconFromSource(n, pkg)?.let { builder.setLargeIcon(it) }
 
-        // 点击去向：场景指定优先（"app" 打开应用首页，"url" 打开某个网页），
-        // 其余情况直接复用原通知的点击意图：点胶囊就跳到那个 App 的具体页面
-        val click = clickIntentOf(scene, pkg) ?: n.contentIntent
-        if (click != null) {
-            builder.setContentIntent(click)
-        }
-
         // 0.10.19：按「场景 + 包名」分槽。同一个槽的新状态覆盖旧卡（同一个 id）；
         // 不同槽（外卖 vs 下载）各有各的 id → 两张实时窗可以同时存在，不再互相顶掉。
         val slotKey = slotKeyOf(scene?.id, pkg)
         val notifyId = notifyIdOf(slotKey)
+
+        // B3 点击行为（照 NowBridge 的 TapBehavior）：
+        //   dismiss_only      点一下只关胶囊（广播给自己的 Receiver）
+        //   open_and_dismiss  打开源通知的目标（没有就打开 App 首页）并关胶囊
+        //   open_and_keep / source / app / url  都是「打开并保留」，沿用旧逻辑
+        when (scene?.click?.lowercase().orEmpty()) {
+            "dismiss_only" -> builder.setContentIntent(actionIntentOf(notifyId, BridgeActionReceiver.ACTION_DISMISS, null))
+            "open_and_dismiss" -> {
+                val target = n.contentIntent ?: appLaunchIntentOf(pkg)
+                if (target != null) {
+                    builder.setContentIntent(actionIntentOf(notifyId, BridgeActionReceiver.ACTION_OPEN_AND_DISMISS, target))
+                }
+            }
+            "open_and_keep" -> {
+                val click = n.contentIntent ?: appLaunchIntentOf(pkg)
+                if (click != null) builder.setContentIntent(click)
+            }
+            else -> {
+                // 场景指定优先（"app" 打开应用首页，"url" 打开某个网页）；
+                // 其余情况直接复用原通知的点击意图：点胶囊就跳到那个 App 的具体页面
+                val click = clickIntentOf(scene, pkg) ?: n.contentIntent
+                if (click != null) builder.setContentIntent(click)
+            }
+        }
+
         nm.notify(notifyId, builder.build())
         synchronized(forwardedSlots) { forwardedSlots[slotKey] = ForwardedSlot(pkg, sbn.id, notifyId) }
+
+        // B2 清除原通知：只在场景显式要求、且源通知可清（非 ongoing）时。
+        // 清之前先记下 key：cancelNotification 会回调 onNotificationRemoved，
+        // 不认出来的话会把我们刚发出去的胶囊一起撤了。
+        if (scene?.removeOriginal == true && sbn.isClearable) {
+            markSelfCancel(sbn.key)
+            runCatching { cancelNotification(sbn.key) }
+        }
     }
 
     /**
@@ -847,11 +1006,60 @@ class BridgeListener : NotificationListenerService() {
         return runCatching { Color.parseColor(hex) }.getOrNull()
     }
 
-    /** 场景的超时时长；场景没写就用规则里的全局默认（0.10.14 起可配，旧文件缺省 30 分钟）；夹 1 分钟–24 小时 */
+    /**
+     * 场景的超时时长（毫秒）。场景没写就用全局 defaultTimeoutMinutes（旧文件缺省 30）。
+     * 0 = 永不过期；上限 24 小时（B4 起允许 0，以前夹 1 分钟起）。
+     */
     private fun timeoutMsOf(scene: RuleEngine.Scene?): Long {
-        val minutes = (scene?.timeoutMinutes ?: RuleEngine.defaultTimeoutMinutes()).coerceIn(1, 24 * 60)
+        val minutes = (scene?.timeoutMinutes ?: RuleEngine.defaultTimeoutMinutes()).coerceIn(0, 24 * 60)
         return minutes * 60_000L
     }
+
+    /**
+     * B4：这条源通知算不算「已完成」（从这一刻起才开始算超时）？
+     *   · 不确定进度 → 永远进行中（不完成）
+     *   · 有进度 → 走到 100% 才算完成
+     *   · 有阶段的场景 → 命中最后一段（已送达 / 行程结束 / 已到达…）才算完成
+     *   · 其余 → 非常驻的一次性通知就算完成；带 ongoing 的算进行中
+     * 进行中且场景没写 applyTimeoutWhileActive → 不设 timeoutAfter，胶囊不会半路被撤。
+     */
+    private fun isTerminalEvent(
+        n: Notification,
+        max: Int,
+        cur: Int,
+        indeterminate: Boolean,
+        stage: RuleEngine.StageHit?
+    ): Boolean {
+        if (indeterminate) return false
+        if (max > 0) return cur >= max
+        if (stage != null) return stage.index >= stage.count
+        return (n.flags and Notification.FLAG_ONGOING_EVENT) == 0
+    }
+
+    /** B3：给点击行为用的广播 PendingIntent（点胶囊 → BridgeActionReceiver） */
+    private fun actionIntentOf(notifyId: Int, action: String, target: PendingIntent?): PendingIntent {
+        val i = Intent(this, BridgeActionReceiver::class.java)
+            .setAction(action)
+            .putExtra(BridgeActionReceiver.EXTRA_NOTIFY_ID, notifyId)
+        if (target != null) i.putExtra(BridgeActionReceiver.EXTRA_TARGET_INTENT, target)
+        return PendingIntent.getBroadcast(
+            this,
+            notifyId,
+            i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /** 打开这个 App 的启动页；没有启动入口返回 null */
+    private fun appLaunchIntentOf(pkg: String): PendingIntent? = runCatching {
+        val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return null
+        PendingIntent.getActivity(
+            this,
+            3,
+            launch,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }.getOrNull()
 
     /** 场景自己的短文本抽取模式；没写就退回全局的 */
     private fun shortPatternsFor(scene: RuleEngine.Scene?): List<Regex> {
