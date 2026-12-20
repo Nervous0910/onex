@@ -1,4 +1,4 @@
-﻿# onex 交接文档
+# onex 交接文档
 
 给接手这个项目的会话看。**看完这份就能独立干活，不需要再问人。**
 
@@ -22,18 +22,19 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.22` / versionCode `60`（手机上是 `0.10.21`；规则已热推到 v20） |
+| 当前版本 | `0.10.23` / versionCode `61`（手机已装 0.10.23；规则已热推到 v21） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
 
 ---
 
-## 代码结构（6 个文件，全是 Kotlin，无第三方依赖除了 Compose）
+## 代码结构（7 个文件，全是 Kotlin，无第三方依赖除了 Compose）
 
 ```
 app/src/main/java/com/ljf/onex/
   BridgeListener.kt   NotificationListenerService：收通知 → 判定 → 转发 → 收尾
+  BridgeActionReceiver.kt  胶囊「点一下只关 / 打开并关」的广播接收器（B3）
   RuleEngine.kt       rules.json 的加载/热加载/判定，全部规则的唯一入口
   PackageIndex.kt     「见过哪些 App」的索引（界面排列表用），带死包清理
   MainStore.kt        UiState + 所有动作（单向数据流的中枢）
@@ -112,6 +113,60 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v21（2026-12-20）：B 组 4/2/3 —— 超时语义、清除原通知、点击行为三种（0.10.23 / 61）
+
+用户 12-20 决定做 B 组的 4、2、3（1 自动复制不做，5 per-app 先缓）。对照 NowBridge 的
+`applyTimeoutWhileActive` / `removeOriginal` / `TapBehavior`。CI `b401adc` 第一次因已知的
+插件解析偶发失败（`org.jetbrains.kotlin.plugin.compose` not found）红了，rerun 即绿
+（run 50633947643，attempt 2 success）。Release `v0.10.23` 已出（12,925,395 B）。
+
+**B4 超时语义**
+- 场景新字段 `applyTimeoutWhileActive`（默认 `false`）。`timeoutMinutes` 仍用分钟，全局缺省
+  `defaultTimeoutMinutes`（30）；**允许 0 = 永不过期**（`timeoutMsOf` 从夹 1–1440 改成 0–1440）。
+- `BridgeListener.isTerminalEvent` 判「完成」：① `indeterminate` → 永不完成；② `progressMax > 0`
+  → `cur >= max` 才算完成；③ 命中 `stages` 最后一段（`index >= count`）算完成；④ 都没有 →
+  非 `FLAG_ONGOING_EVENT` 算完成。**完成才设 `setTimeoutAfter`**；进行中一律不设，除非场景
+  写了 `applyTimeoutWhileActive: true`。无场景（auto 放行）也按同一判据、用全局默认时长。
+- 真机证据：装 0.10.23 + 规则 v21 后，正在下载的 Google Play 通知（progress 43%、ongoing）被转发
+  成 id=2638，`dumpsys notification` 里 `timeout=PT72H`（系统对未设 timeoutAfter 的 promoted 通知的
+  兜底），不是旧版的 `PT30M` → 进行中的确不设计时器。
+
+**B2 清除原通知**
+- 场景新字段 `removeOriginal`（默认 `false`）。只在 `scene.removeOriginal == true` 且
+  `sbn.isClearable`（ongoing 不清）时、`nm.notify` 之后 `cancelNotification(sbn.key)`。
+- 防误撤：cancel 前 `markSelfCancel(sbn.key)`；`onNotificationRemoved` 里若 `isSelfCancelled(key)`
+  就 return，不撤胶囊。时间戳**不消费删除**（留到 10 秒 TTL），因为这台机器同一条通知的回调
+  可能被投递多份（监听器被绑定两份，0.10.1 实测过）。`selfCancelledKeys` / `userDismissedSources`
+  都放 companion 共享（防两个 listener 实例各看各的）。
+- 规则 v21 只在 `code`（验证码/取件码）场景开 `removeOriginal: true`；其它场景没开。
+
+**B3 点击行为三种（照 NowBridge `TapBehavior`）**
+- 场景 `click` 新值：`dismiss_only`（只关胶囊）/ `open_and_dismiss`（打开并关胶囊）/
+  `open_and_keep`（打开并保留）。旧的 `source`（默认）/ `app` / `url` 完全不变，仍走
+  `clickIntentOf(...) ?: n.contentIntent`。
+- 新文件 `BridgeActionReceiver`（manifest `exported="false"`）：contentIntent 是我方广播
+  （requestCode = notifyId），Receiver 调 `BridgeListener.dismissFromUser(notifyId)` 撤槽 + 撤卡；
+  `open_and_dismiss` 再把目标 PendingIntent 发出去（优先源 `n.contentIntent`，没有就
+  `getLaunchIntentForPackage`；API 34+ 用 `ActivityOptions...setPendingIntentBackgroundActivityStartMode(3)`
+  = `MODE_BACKGROUND_ACTIVITY_START_ALLOWED`）。`BridgeListener.instance` 在 `onCreate` 设、`onDestroy` 清。
+- 点掉后不复活：`dismissFromUser` 时若源通知还在且是常驻/带进度，记 `userDismissedSources["pkg|id"]`
+  （TTL 12h），后续同源更新在 `onNotificationPosted` 开头直接跳过（「用户已点掉胶囊」）；
+  源通知被移除时 `onNotificationRemoved` 清掉这条记忆。非常驻的一次性通知不记（下次新消息
+  照常上岛）。
+- 规则 v21 里 `code` 场景设 `click: dismiss_only`；其它场景仍 `source`。
+
+**验证与遗留**
+- 模拟：`_sim_v21.py` 37 项全 PASS（超时四判据、0 分钟、applyTimeoutWhileActive、清原通知条件、
+  点击分支、Kotlin 关键分支静态核对）；旧 `_sim_v18.py` / `_sim_v19.py` 输出不变。
+- 手机：已 `adb push` 到 `/data/local/tmp` 再 `pm install -r` 装上 0.10.23（`dumpsys` 读回
+  versionName=0.10.23），`files/rules.json` 热推 v21 并读回 `version=21 / code.click=dismiss_only /
+  code.removeOriginal=true`；0.10.23 进程活着、BridgeListener 已绑定。
+- **还差交互实测**：验证码真实到来时「原短信有没有被清掉、胶囊还在」以及点胶囊「只关不放」。
+  22:06 手机无线调试从 mDNS 消失（`adb devices` 空），准备了 shell 测试规则（`_rules_shelltest_v21.json`，
+  去掉 com.android.shell 跳过项）但没来得及推，**手机上仍是正式 v21 规则、没有临时改动**。
+  下次连上可直接：`cmd notification post -t '招商银行' 'tag' '…验证码是 583920…'` 后看 dumpsys
+  是否只剩 onex 胶囊 + `timeout=PT10M` + contentIntent 是 `com.ljf.onex broadcastIntent`。
 
 ### 规则 v20（2026-12-19 晚）：三星生活助手（Samsung Assistant）的滴滴行程通知别再上岛
 
