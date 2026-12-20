@@ -156,17 +156,28 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   照常上岛）。
 - 规则 v21 里 `code` 场景设 `click: dismiss_only`；其它场景仍 `source`。
 
-**验证与遗留**
+**验证**
 - 模拟：`_sim_v21.py` 37 项全 PASS（超时四判据、0 分钟、applyTimeoutWhileActive、清原通知条件、
   点击分支、Kotlin 关键分支静态核对）；旧 `_sim_v18.py` / `_sim_v19.py` 输出不变。
 - 手机：已 `adb push` 到 `/data/local/tmp` 再 `pm install -r` 装上 0.10.23（`dumpsys` 读回
-  versionName=0.10.23），`files/rules.json` 热推 v21 并读回 `version=21 / code.click=dismiss_only /
-  code.removeOriginal=true`；0.10.23 进程活着、BridgeListener 已绑定。
-- **还差交互实测**：验证码真实到来时「原短信有没有被清掉、胶囊还在」以及点胶囊「只关不放」。
-  22:06 手机无线调试从 mDNS 消失（`adb devices` 空），准备了 shell 测试规则（`_rules_shelltest_v21.json`，
-  去掉 com.android.shell 跳过项）但没来得及推，**手机上仍是正式 v21 规则、没有临时改动**。
-  下次连上可直接：`cmd notification post -t '招商银行' 'tag' '…验证码是 583920…'` 后看 dumpsys
-  是否只剩 onex 胶囊 + `timeout=PT10M` + contentIntent 是 `com.ljf.onex broadcastIntent`。
+  versionName=0.10.23），`files/rules.json` 热推 v21 并读回 `version=21 / skipPackages 含 com.android.shell /
+  code.click=dismiss_only / code.removeOriginal=true`；BridgeListener 已绑定。
+- **端到端真机实测（22:08–22:10）**：临时把 `com.android.shell` 从 skipPackages 拿掉，用 shell 的
+  `cmd notification post -t "CMB" r21testotp "OTP:583920"` 发一条普通通知（BTW `post` 的 `<text>` 里
+  不能带空格，否则只取到第一个词；想带分隔用 `OTP:583920` 这种无空格文本）。结果：
+  - 转发出一张 onex 胶囊 `id=6662`：`android.title=CMB`、`android.shortCriticalText=583920`、
+    `timeout=PT10M`、`contentIntent=PendingIntent{… com.ljf.onex broadcastIntent …}` → B3 的
+    `dismiss_only` 点击目标确实是我方 Receiver，B4 的 code 10 分钟超时也对。
+  - `NotificationRecord … pkg=com.android.shell id=2020` 在转发后从 dumpsys 消失，onex 胶囊留着
+    → **B2 removeOriginal 生效**，且 self-cancel 防误撤把胶囊保住了。
+  - `run-as com.ljf.onex am broadcast --user 0 -a com.ljf.onex.action.DISMISS_CAPSULE -n
+    com.ljf.onex/.BridgeActionReceiver --ei notify_id 6662` → `Broadcast completed: result=0`，
+    2 秒后 dumpsys 里 `id=6662` 消失、下载胶囊 `id=2638` 还在 → **dismiss_only 的 Receiver 撤卡路径通**。
+    （`run-as` 调 am 必须带 `--user 0`，不带会被 `INTERACT_ACROSS_USERS` 拒。）
+  - 测完已把正式 v21 推回 `files/rules.json` 并读回确认（shell 回到 skipPackages），
+    `/data/local/tmp` 临时文件已删。手机无线调试 mDNS 时有时无，重连靠循环 `adb mdns services` + `adb devices`。
+- **没真机点过的**：SystemUI 真实手指点胶囊（已验证 contentIntent 身份 + Receiver 本身可用）、
+  `open_and_dismiss` 的「发目标 PendingIntent」分支（只过 CI 编译 + 模拟）、`open_and_keep`。
 
 ### 规则 v20（2026-12-19 晚）：三星生活助手（Samsung Assistant）的滴滴行程通知别再上岛
 
