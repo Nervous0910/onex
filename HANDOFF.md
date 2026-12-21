@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.23` / versionCode `61`（手机已装 0.10.23；规则已热推到 v21） |
+| 当前版本 | `0.10.24` / versionCode `62`（手机已装 0.10.24，只装主用户；规则已热推到 v22） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
@@ -113,6 +113,38 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v22（2026-12-21 晚）：GitHub Store 的下载胶囊点了没反应（0.10.24 / 62）
+
+用户截图：Now Bar 上 onex 胶囊「DSH Remote · v0.6.12 · 1.7 MB / 84.5 MB」带进度条和
+Pause / Delete task 两个按钮，点击没反应；按理点了应该进软件。
+
+查证（手机记录 + 拆 GitHub Store APK）：
+- 源通知是 **GitHub Store** `zed.rainxch.githubstore`（1.9.4 / versionCode 23），id `2895768`，
+  channel `app_downloads`，flags `0x6a`（ONGOING_EVENT|ONLY_ALERT_ONCE|NO_CLEAR|FOREGROUND_SERVICE），
+  ongoing、progressMax=100；「DSH Remote」是它要下载的 App，不是 DSH Remote 自己发的通知。
+- pull 出 APK，jadx 看 `defpackage.ca.c(...)`（下载进度通知的 builder）：`n33.g`（contentIntent）
+  **从没赋值**，两个 PendingIntent 只挂在 Pause / Delete task 两个 action 上 ⇒ **源通知天生没有
+  主体点击目标**。onex 旧逻辑 `clickIntentOf(scene, pkg) ?: n.contentIntent` 得到 null → 没设
+  contentIntent → 点胶囊没反应。**不是 B3 的回归**（download 场景 click 一直 source，走 else 分支）。
+
+修（两层）：
+1. **规则 v22（立即生效）**：`download` 场景 `"click": "app"` —— clickIntentOf 的 "app" 用
+   `getLaunchIntentForPackage(pkg)` 打开源 App（这里是 GitHub Store）首页。已热推手机并读回
+   `version=22 / download.click=app / code.click=dismiss_only`；旧的 0.10.23 也支持 click=app。
+2. **0.10.24 / 62 通用兜底**：`BridgeListener.forward` 的 else 分支改成
+   `clickIntentOf(scene, pkg) ?: n.contentIntent ?: appLaunchIntentOf(pkg)`；任何场景 click=source
+   且源通知没有 contentIntent，都退到打开 App 首页（appLaunchIntentOf 已存在，requestCode 3）。
+- 模拟 `_sim_v22.py` 39 项 PASS。CI run `50802941922` 首次即绿（release v0.10.24，APK
+  12,925,579 B，sha256 前 16 位 `a5c1d3fe2b0a7c34`，内置规则 v22）。
+- 手机：已 `pm install -r --user 0` 装上（versionName 0.10.24 / versionCode 62，User 0
+  installed=true、User 96 installed=false，BridgeListener 绑定，pid 20327）。
+- **未真机点过**：下一次 GitHub Store 下载时点胶囊，应打开 GitHub Store（规则 v22 在 0.10.23
+  上已生效）；0.10.24 的通用兜底只过 CI + 模拟。若仍无反应再查。
+
+**分身事故（2026-12-20）**：前一天用 `pm install -r`（没写 `--user 0`）把 onex 也装进了三星
+「应用程序分身」的 DUAL_APP 用户 96，用户看到两个 onex。已 `pm uninstall --user 96 com.ljf.onex`
+→ Success，确认 User 96 没有 onex、User 0 的 0.10.23 完好且进程在；**以后 adb 装 onex 一律带 `--user 0`**。
 
 ### 规则 v21（2026-12-20）：B 组 4/2/3 —— 超时语义、清除原通知、点击行为三种（0.10.23 / 61）
 
