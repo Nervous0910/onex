@@ -132,6 +132,8 @@ Pause / Delete task 两个按钮，点击没反应；按理点了应该进软件
 1. **规则 v22（立即生效）**：`download` 场景 `"click": "app"` —— clickIntentOf 的 "app" 用
    `getLaunchIntentForPackage(pkg)` 打开源 App（这里是 GitHub Store）首页。已热推手机并读回
    `version=22 / download.click=app / code.click=dismiss_only`；旧的 0.10.23 也支持 click=app。
+   `cmd package resolve-activity ... LAUNCHER zed.rainxch.githubstore` 确认有
+   `zed.rainxch.githubstore/.MainActivity`，所以 getLaunchIntentForPackage 拿得到目标。
 2. **0.10.24 / 62 通用兜底**：`BridgeListener.forward` 的 else 分支改成
    `clickIntentOf(scene, pkg) ?: n.contentIntent ?: appLaunchIntentOf(pkg)`；任何场景 click=source
    且源通知没有 contentIntent，都退到打开 App 首页（appLaunchIntentOf 已存在，requestCode 3）。
