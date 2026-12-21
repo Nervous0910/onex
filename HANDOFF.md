@@ -25,7 +25,7 @@
 | 当前版本 | `0.10.24` / versionCode `62`（手机已装 0.10.24，只装主用户；规则已热推到 v22） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
-| 更新器 | 手机上装了 Komi Store（`io.github.liguobao.dshremote`），跟踪上面的 release |
+| 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
 
 ---
 
@@ -114,13 +114,13 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
 
-### 规则 v22（2026-12-21 晚）：GitHub Store 的下载胶囊点了没反应（0.10.24 / 62）
+### 规则 v22（2026-12-21 晚）：Komi Store 更新 DSH Remote 的下载胶囊点了没反应（0.10.24 / 62）
 
 用户截图：Now Bar 上 onex 胶囊「DSH Remote · v0.6.12 · 1.7 MB / 84.5 MB」带进度条和
 Pause / Delete task 两个按钮，点击没反应；按理点了应该进软件。
 
-查证（手机记录 + 拆 GitHub Store APK）：
-- 源通知是 **GitHub Store** `zed.rainxch.githubstore`（1.9.4 / versionCode 23），id `2895768`，
+查证（手机记录 + 拆 Komi Store APK）：
+- 源通知是 **Komi Store**（包名 `zed.rainxch.githubstore`，APK 里的 app label 读回 `Komi Store`，1.9.4 / versionCode 23），id `2895768`，
   channel `app_downloads`，flags `0x6a`（ONGOING_EVENT|ONLY_ALERT_ONCE|NO_CLEAR|FOREGROUND_SERVICE），
   ongoing、progressMax=100；「DSH Remote」是它要下载的 App，不是 DSH Remote 自己发的通知。
 - pull 出 APK，jadx 看 `defpackage.ca.c(...)`（下载进度通知的 builder）：`n33.g`（contentIntent）
@@ -130,7 +130,7 @@ Pause / Delete task 两个按钮，点击没反应；按理点了应该进软件
 
 修（两层）：
 1. **规则 v22（立即生效）**：`download` 场景 `"click": "app"` —— clickIntentOf 的 "app" 用
-   `getLaunchIntentForPackage(pkg)` 打开源 App（这里是 GitHub Store）首页。已热推手机并读回
+   `getLaunchIntentForPackage(pkg)` 打开源 App（这里是 Komi Store）首页。已热推手机并读回
    `version=22 / download.click=app / code.click=dismiss_only`；旧的 0.10.23 也支持 click=app。
    `cmd package resolve-activity ... LAUNCHER zed.rainxch.githubstore` 确认有
    `zed.rainxch.githubstore/.MainActivity`，所以 getLaunchIntentForPackage 拿得到目标。
@@ -141,7 +141,7 @@ Pause / Delete task 两个按钮，点击没反应；按理点了应该进软件
   12,925,579 B，sha256 前 16 位 `a5c1d3fe2b0a7c34`，内置规则 v22）。
 - 手机：已 `pm install -r --user 0` 装上（versionName 0.10.24 / versionCode 62，User 0
   installed=true、User 96 installed=false，BridgeListener 绑定，pid 20327）。
-- **未真机点过**：下一次 GitHub Store 下载时点胶囊，应打开 GitHub Store（规则 v22 在 0.10.23
+- **未真机点过**：下一次 Komi Store 下载时点胶囊，应打开 Komi Store（规则 v22 在 0.10.23
   上已生效）；0.10.24 的通用兜底只过 CI + 模拟。若仍无反应再查。
 
 **分身事故（2026-12-20）**：前一天用 `pm install -r`（没写 `--user 0`）把 onex 也装进了三星
@@ -609,7 +609,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | 系统电话的通话实时窗 | 2026-12-15 起**交还给系统**（用户决定）：三星「实时窗」设置里没有可关的开关（实时通知应用列表无「通话」；实时窗页只有 实时通知/即时简报/当前模式/免打扰/手电筒…），所以代码把 `com.samsung.android.incallui` / `com.android.incallui` 的 `category=call` 通知直接跳过，理由「通话：系统自带实时窗，不接管」。**只限定这两个包** —— 微信/WhatsApp 等第三方语音通话仍走「通话」场景（规则 v9 保留该场景） |
 | 胶囊图标形状 | 0.10.7 起把 App 图标用 `BitmapShader+drawCircle` 裁成正圆当 `smallIcon`。实测（用户截图放大）：**收起胶囊是圆的 ✓**（且底色 = 图标主色）；**展开卡片仍是圆角方** —— 显示的是我们的 smallIcon 内容（高德图案而非 onex 图标），所以是 SystemUI 在展开态套了它自己的圆角方容器。0.10.8 做了实验：同时设 `largeIcon`（同一圆图），看展开卡片是否改用它 → **失败**：展开卡片右上角多出一个圆图标、左侧仍圆角方（0.10.9 已回退，别再试）。量了收起状态：胶囊高 67px r=33.5 圆心 (278.5,76)；图标圆 67×67 r=33.5 圆心 (278,76) → 圆心差 0.5px，**同心同半径**。结论：展开态的图标容器是 SystemUI 的，通知侧改不动 |
 | 同一个 App 两张卡 | 0.9.6 修：转发前用 `activeNotifications` 查同包是否已有 promoted 通知，有就整包不接管。起因：Komi Store 同时挂两条通知，非 promoted 那条被当成「带进度」转了 |
-| 同时多个胶囊（多槽 0.10.19） | 以前所有转发共用一个 id 2001，后到的顶掉前一条（用户 2026-12-18 实测：京东外卖 21:29:26 上岛，21:32:05 GitHub Store 下载一来就把它顶掉）。0.10.19 改按「场景id\|包名」分槽：`notifyIdOf(slot)=2001+(hash&0x7fffffff)%8000` 稳定 id，同槽新状态覆盖旧卡、不同槽可共存。**待真机验证**（还要看三星是否限制同一 App 只有一张 promoted 卡） |
+| 同时多个胶囊（多槽 0.10.19） | 以前所有转发共用一个 id 2001，后到的顶掉前一条（用户 2026-12-18 实测：京东外卖 21:29:26 上岛，21:32:05 Komi Store 下载一来就把它顶掉）。0.10.19 改按「场景id\|包名」分槽：`notifyIdOf(slot)=2001+(hash&0x7fffffff)%8000` 稳定 id，同槽新状态覆盖旧卡、不同槽可共存。**待真机验证**（还要看三星是否限制同一 App 只有一张 promoted 卡） |
 | 按钮能不能点 | **未验证**。那是 InCallUI 的 `PendingIntent`，第三方重新发布后是否可执行要真机试。0.9.5 起记录里会写每个按钮的标题 / 有没有 intent / `creatorPackage`，下次来电直接看记录+点一下就知道 |
 | 标题正文重复 | 0.9.5 起，源通知 title == text 时正文留空（来电实测两者都是「中国联通」），不再把胶囊第二行拿去重复 |
 

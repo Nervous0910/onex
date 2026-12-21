@@ -950,7 +950,7 @@ class BridgeListener : NotificationListenerService() {
             else -> {
                 // 场景指定优先（"app" 打开应用首页，"url" 打开某个网页）；
                 // 其次复用原通知的点击意图（点胶囊就跳到那个 App 的具体页面）；
-                // 源通知没有 contentIntent 时（如 GitHub Store 的下载进度：只有 Pause/Delete 两个按钮
+                // 源通知没有 contentIntent 时（如 Komi Store 的下载进度：只有 Pause/Delete 两个按钮
                 // action，没有主体点击目标）退到打开 App 首页，否则胶囊点了没反应。
                 val click = clickIntentOf(scene, pkg) ?: n.contentIntent ?: appLaunchIntentOf(pkg)
                 if (click != null) builder.setContentIntent(click)
