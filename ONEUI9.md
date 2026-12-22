@@ -157,3 +157,44 @@
 - 实测：桌面应用抽屉里图标下写着 **OneX**（`design/screens/0.10.27-OneX-icon.png`），
   App 内标题 **OneX**（`design/screens/0.10.27-oneui9-OneX.png`）；androguard 读回 appName=OneX。
 - `_sim_v27.py` 48 PASS；规则仍 v22。
+
+## 八、One UI 9 胶囊图标：来源 App 图标被「显示应用图标」全局开关覆盖
+
+**用户反馈（2026-12-22 23:36）**：微信语音通话的实时窗卡片左侧显示的是 OneX 的蓝色 X 图标，不是微信图标。
+
+### 定位
+
+- 状态栏的小胶囊（Live chip）一直用我们 `setSmallIcon(iconOf(pkg))` 的来源 App 圆形图标（实测 Karing/Play 的小胶囊都是来源图标）。
+- **展开后的 Now Bar 宽卡片**左侧画的是**发通知的 App 的启动图标**：转发通知的包名是 `com.ljf.onex`，所以变成 OneX 蓝 X。
+- 原因是三星 One UI 9 / Android 17 的系统设置 **`show_notification_app_icon=1`**（「在通知中显示应用图标」，默认开）。
+  同样的现象在 Home Assistant Android #8177 有公开记录：该设置开启时，One UI 9 会忽略 Android 17 新加的
+  `Notification.EXTRA_PREFER_SMALL_ICON`（`android.app.preferSmallIcon`），强制画发通知 App 的图标；关掉它才显示自定义小图标。
+
+### 两次代码尝试（均无效，已回退）
+
+1. **0.10.34 / 72**：`BridgeListener` 在 API ≥ 37 给转发通知加
+   `android.app.preferSmallIcon=true` 的 extras。实测状态栏小胶囊本来就用来源图标；展开卡片仍然画 OneX X，
+   而且标题后多了 OneX 字样。→ 无效。
+2. **0.10.35 / 73**：去掉 extra，改为 API ≥ 37 时额外 `setLargeIcon(iconOf(pkg))`。
+   展开卡片左侧仍是 OneX X，只在右上角多画出一个来源图标的圆形副本（和 0.10.8 在 Android 16 上的结果一致）。→ 无效且更丑。
+
+### 最终处理（用户选择：关掉系统开关）
+
+- 用户选择把三星全局设置关掉：
+  `adb shell settings put system show_notification_app_icon 0`（原值 1，已确认写入 0）。
+  这是系统全局开关：其它 App 的通知左侧也会从「应用启动图标」变为各自的小图标/自定义图标。
+  想恢复：把值设回 1，或 设置 → 通知 → 高级设置 → 在通知中显示应用图标。
+- 验证（0.10.33 代码，设置已为 0，临时让 Karing 作为转发源）：
+  点开状态栏 live chip 后的 Now Bar 宽卡片左侧显示 **Karing 的蓝色圆形链环图标**（不再是 OneX 的 X）；
+  截图为 `_scratch/wechat_icon/after_setting_off_karing.png`（分析用临时文件，未入库）。
+  同一路径的微信语音通话（`call` 场景、`iconOf("com.tencent.mm")` 绿色圆形图标）因此会显示微信图标。
+- 实验提交（0.10.34 `66f5859`、0.10.35 `dfa3572`）已从最终代码回退；最终干净版本 **0.10.36 / 74**（代码等同 0.10.33 + 版本号），
+  规则 v24。以后不要再用 `preferSmallIcon` 或给 App 图标塞 `largeIcon` 来试图绕过 One UI 9 这个全局开关。
+- 0.10.36 收尾实测（2026-12-23 凌晨）：提交 `7b4eac3`；CI run **51116862115** 绿；release v0.10.36
+  （APK **12,946,225 B**，sha256 前 16 位 `70F6F4255A7041D2`）；手机 `pm install -r --user 0`
+  成功（versionName 0.10.36 / versionCode 74，lastUpdateTime 01:22:21；user0 installed、user96 未装）；
+  `files/rules.json` 读回 v24；`show_notification_app_icon=0` 已确认；BridgeListener 单代理；
+  `cmd notification list` 无测试转发残留；Google 翻译测试下载已取消、未安装；
+  App 实拍 `design/screens/0.10.36-oneui9.png`，展开卡片来源图标的实拍裁切
+  `design/screens/0.10.36-nowbar-source-icon.png`（0.10.33 同源代码 + 系统开关关闭时，Karing 转发卡片左侧是 Karing 蓝色圆形链环图标，
+  证明 `iconOf(pkg)` 的来源图标终于被展开卡片采用；微信通话走同一路径会显示微信图标）。

@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.33` / versionCode `71`（手机已装 0.10.33，只装主用户；规则 v24） |
+| 当前版本 | `0.10.36` / versionCode `74`（手机已装 0.10.36，只装主用户；规则 v24；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,28 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### One UI 9 胶囊图标：微信通话显示 OneX 蓝 X（0.10.36 / 74，2026-12-23 凌晨）
+
+用户截图：微信语音通话的 Now Bar 卡片左侧是 OneX 的蓝色 X，不是微信图标。
+完整记录在 **`ONEUI9.md` 第八节**。要点：
+
+- **根因不是 OneX 取错图标**：状态栏小胶囊一直用 `iconOf(pkg)`（微信/Play/Karing 的来源圆形图标）；
+  **展开后的 Now Bar 宽卡片**被 One UI 9 的系统设置 `show_notification_app_icon=1`（「在通知中显示应用图标」，
+  默认开）强制画成发通知 App 的启动图标 = `com.ljf.onex` 的蓝 X。与 Home Assistant #8177 的记录一致。
+- **两次代码尝试都无效（已回退）**：
+  - 0.10.34 / 72（`66f5859`）：API≥37 加 `android.app.preferSmallIcon=true` extra —— 展开卡片仍是 OneX X，标题还多个 OneX；
+  - 0.10.35 / 73（`dfa3572`）：API≥37 加 `setLargeIcon(iconOf(pkg))` —— 左侧仍 OneX X，只多了右上角来源圆形图标。
+- **用户选择关系统开关**：`settings put system show_notification_app_icon 0`（原值 1，已写入并确认 0）。
+  全局生效：所有 App 通知图标会从启动图标改为各自的小图标/自定义图标。要恢复把值设回 1（设置→通知→高级设置→在通知中显示应用图标）。
+  实测（0.10.33 同源代码 + 开关 0，临时让 Karing 转发）：点开 live chip 的宽卡片左侧显示 **Karing 蓝色圆形链环图标**，
+  不再是 OneX X；截图为 `design/screens/0.10.36-nowbar-source-icon.png`。微信通话同路径，会显示微信圆形图标。
+- **最终干净版本**：回退 0.10.34/0.10.35 的代码，版本 **0.10.36 / 74**（代码等同 0.10.33 + 版本号），规则 v24。
+  提交 `7b4eac3`；CI run **51116862115** 绿；APK **12,946,225 B**，sha256 前 16 位 `70F6F4255A7041D2`。
+  手机 `pm install -r --user 0` 成功（versionName 0.10.36 / versionCode 74，lastUpdateTime 2026-12-23 01:22:21；
+  user0 installed、user96 未装）；规则读回 v24；`forward_enabled=true`、`record_enabled=true`；BridgeListener 单代理。
+  测试用的 Google 翻译下载已取消、未安装；临时转发的 Karing/Play 胶囊已清理（`cmd notification list` 无残留）；
+  App 实拍 `design/screens/0.10.36-oneui9.png`（规则 v24）。
 
 ### 规则 v24（2026-12-22 晚）：按通知通道过滤 skipChannels（0.10.33 / 71）
 
