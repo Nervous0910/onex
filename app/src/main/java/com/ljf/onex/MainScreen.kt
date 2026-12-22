@@ -1,5 +1,9 @@
 package com.ljf.onex
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -29,8 +34,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -335,8 +339,9 @@ private fun AppsCard(apps: List<AppRow>, onCycle: (String) -> Unit) {
  * 0.10.28 性能改动：
  *   · 去掉每张卡的 `Modifier.shadow(10.dp)`。滚动时每帧每张卡都要走一遍 RenderNode 阴影
  *     （9 张卡同时可见，600dpi 大卡面积很大），而白卡在柔和渐变底上本身已经能分层；
- *     One UI 9 的卡片阴影本来就极轻，改为纯 clip + 背景 + 1dp 描边，观感几乎不变。
- *   · 不再用 Card 的 elevation/Surface 包装，直接 Column 叠三层；少一层组合和语义节点。
+ *     One UI 9 的卡片阴影本来就极轻，改为纯背景 + 1dp 描边，观感几乎不变。
+ *   · 不再用 Card 的 elevation/Surface 包装，直接 Column 叠背景 + 描边；也不加 `clip`
+ *     （背景/描边本身带圆角，卡内文字不会溢出，省掉每张卡一个离屏图层）。
  */
 @Composable
 private fun SoftCard(
@@ -348,8 +353,7 @@ private fun SoftCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(ox.card)
+            .background(ox.card, shape)
             .border(1.dp, ox.cardBorder, shape),
         content = content
     )
@@ -358,6 +362,10 @@ private fun SoftCard(
 /**
  * One UI 9 风格的开关：胶囊轨道 + 白圆点，不带对勾图标，颜色用系统蓝。
  * muted=true 时给「跟随规则」用：圆点压成灰色，一眼看出是规则在管而不是手动开。
+ *
+ * 0.10.28：不再用 Material3 的 Switch（每个有一大串 token/子节点/图层），改成自己画两个 Box：
+ * 外层 54×48 可点、内层 54×32 胶囊轨道 + 26 圆点；切换动效用弹簧位移和颜色过渡。
+ * 滚动时这些开关只是两个 Box 的绘制，组合和测量都比 M3 Switch 轻很多；点击语义仍走 toggleable。
  */
 @Composable
 private fun OneUISwitch(
@@ -366,20 +374,43 @@ private fun OneUISwitch(
     muted: Boolean = false
 ) {
     val ox = LocalOneXColors.current
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = ox.switchThumb,
-            checkedTrackColor = ox.switchOn,
-            checkedBorderColor = Color.Transparent,
-            checkedIconColor = Color.Transparent,
-            uncheckedThumbColor = if (muted) ox.textTertiary else ox.switchThumb,
-            uncheckedTrackColor = ox.switchOff,
-            uncheckedBorderColor = Color.Transparent,
-            uncheckedIconColor = Color.Transparent
-        )
-    )
+    val thumbStart = animateDpAsState(
+        targetValue = if (checked) 25.dp else 3.dp,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "switchThumb"
+    ).value
+    val trackColor = animateColorAsState(
+        targetValue = if (checked) ox.switchOn else ox.switchOff,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+        label = "switchTrack"
+    ).value
+    val thumbColor = animateColorAsState(
+        targetValue = if (checked) ox.switchThumb else if (muted) ox.textTertiary else ox.switchThumb,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+        label = "switchThumbColor"
+    ).value
+
+    Box(
+        modifier = Modifier
+            .size(width = 54.dp, height = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 54.dp, height = 32.dp)
+                .background(trackColor, RoundedCornerShape(50))
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = thumbStart)
+                    .size(26.dp)
+                    .background(thumbColor, CircleShape)
+            )
+        }
+    }
 }
 
 @Composable
