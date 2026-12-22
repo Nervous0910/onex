@@ -7,7 +7,7 @@
 ## 一句话定位
 
 `onex` 是给三星 One UI 做**系统功能增强**的 App 平台，不是单一工具。
-第一个（也是目前唯一）模块是**实时窗桥接**：把普通通知转成 Android 16 的 Live Updates，让它出现在三星实时窗（Now Bar）里。
+第一个（也是目前唯一）模块是**实时窗桥接**：把普通通知转成 Android 16+ 的 Live Updates，让它出现在三星实时窗（Now Bar）里。
 
 - 完全靠标准权限工作（通知监听 + `QUERY_ALL_PACKAGES`），**不 root、不改系统**
 - 只自用，不分发，不上架
@@ -22,14 +22,14 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.24` / versionCode `62`（手机已装 0.10.24，只装主用户；规则已热推到 v22） |
-| 目标设备 | SM-S9370（Galaxy S25 Edge），One UI 8.5 / Android 16，**API 36.1** |
+| 当前版本 | `0.10.25` / versionCode `63`（手机已装 0.10.25，只装主用户；规则仍 v22） |
+| 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
 
 ---
 
-## 代码结构（7 个文件，全是 Kotlin，无第三方依赖除了 Compose）
+## 代码结构（8 个文件，全是 Kotlin，无第三方依赖除了 Compose）
 
 ```
 app/src/main/java/com/ljf/onex/
@@ -38,9 +38,12 @@ app/src/main/java/com/ljf/onex/
   RuleEngine.kt       rules.json 的加载/热加载/判定，全部规则的唯一入口
   PackageIndex.kt     「见过哪些 App」的索引（界面排列表用），带死包清理
   MainStore.kt        UiState + 所有动作（单向数据流的中枢）
-  MainScreen.kt       Compose 界面，一屏
+  MainScreen.kt       Compose 界面，一屏（0.10.25 起 One UI 9 风格：白卡/蓝开关/胶囊）
+  OneXTheme.kt        One UI 9 风格深浅两套色板、Material 色板和字号（2026-12-22）
   MainActivity.kt     ComponentActivity 壳 + SAF 规则文件导入
 app/src/main/assets/rules.json   内置默认规则
+app/src/main/res/drawable/ic_launcher_bg.xml / ic_launcher_foreground.xml   自适应图标（0.10.25）
+app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 ```
 
 **数据流**：`BridgeListener` 和 `MainActivity` 都调 `MainStore`，`MainStore` 读 `RuleEngine` + `PackageIndex` + SharedPreferences，界面只读 `MainStore.state`。
@@ -113,6 +116,42 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### Android 17 / One UI 9.0（2026-12-22 大版本更新）：调研 + OneX 0.10.25 迭代
+
+**完整调研、实机截图说明和验证记录在 `ONEUI9.md`（同目录）**；关键结论：
+
+- 手机已升 **Android 17 / API 37 / One UI 9.0**（`ro.build.version.oneui=90000`，build `S9370ZCUCDZL4`，
+  2026-12-14；SystemUI 17/37）。升级后 OneX 0.10.24 仍在主用户、规则 v22、监听绑定正常。
+- **原生实时窗底层唯一大增量：`Notification.MetricStyle`（API 37）**——最多 3 个指标（标签 ≤10 字 +
+  MetricValue：FixedInt/Float/Text/Date/Time、TimeDifference 计时器）+ 每指标可选单位；
+  无 context text、无 largeIcon、最多 3 个 action。已加入 `hasPromotableStyle()`，所以能当 Live Update /
+  Now Bar。状态栏 chip 文本优先级：`setShortCriticalText` > MetricStyle critical metric（默认第 0 个，
+  `setCriticalMetric(index)`，`METRIC_INDEX_NONE=-1`）> when/chronometer。隐藏 extras：
+  `android.metrics`（ArrayList<Bundle>）、`android.metrics.criticalIndex`、`android.template`。
+  One UI 9 借它把 Now Bar 第三方支持扩到健身/计时/出行（[SamMobile](https://www.sammobile.com/news/now-bar-one-ui-9-support-three-more-types-third-party-apps/)）。
+  One UI 9.5 的「Dynamic Island 式」只是传闻，不跟。
+- Android 17 其它 all-app 行为变更（内存上限、WebOTP 延迟、Keystore key 上限、跨 profile loopback 等）
+  不影响 OneX（只读通知、不联网/不读短信）。**没有需要改 targetSdk 的理由**（仍 36，compileSdk 37/37.1）。
+- 真机验证旧链路在 One UI 9 仍通：shell OTP → `com.ljf.onex` promoted 胶囊、状态栏蓝色 chip「583920」、
+  锁屏底部玻璃 Now Bar、通知面板顶部带 App 主色淡彩渐变的 Live 卡；B2 清原通知/自清保护正常。
+  测试后恢复正式规则 v22、撤胶囊、清残留 shell 通知。
+- **UI 风格观察**（个人截图在工作区 `_oneui9_study/`，不入公开库）：圆角更大（卡 ~24–34dp）、半透明白玻璃卡 +
+  极浅边和轻阴影、系统蓝胶囊开关（无对勾）、圆形按钮/胶囊滑条、较粗紧的大标题、Live 卡按 App 主色淡彩渐变。
+- **0.10.25 / 63**（commit `6cda8c8`，CI 51053062940 首次绿，APK 12,944,465 B）做了三件事：
+  1. **One UI 9 风格 UI 改版**：新增 `OneXTheme.kt`（浅/深两套 `OneXColors` + 字号）；`MainScreen`
+     改暖→冷渐变底、白色 26–30dp 大圆角卡/柔光阴影、蓝色无对勾开关、每场景一卡、计数淡蓝胶囊、
+     图标+圆点状态行、药丸按钮（导出白玻璃 / 导入蓝主按钮 / 清空浅灰）、App 列表收进分组白卡。
+     新增自适应图标（蓝渐变 + D 叠层矢量；之前 Manifest 没写 icon，是默认图标）。
+     新截图 `design/screens/0.10.25-oneui9.png`。
+  2. **MetricStyle 透传**（`BridgeListener`）：仅 API≥37 且源 `android.template` 以
+     `Notification$MetricStyle` 结尾时，透传 `android.metrics`/`criticalIndex`/`template` 到转发通知
+     （不重建 Metric 对象）；该源下不再设 ShortCriticalText/Progress/BigText/LargeIcon。
+     **只过编译+静态检查——手机当前没有 MetricStyle 通知，未真机实测**。
+  3. 规则仍 v22，未动；`record()` 增加 `srcMetricStyle` 字段（`srcProgressStyle` 之后）方便以后审计。
+- 模拟 `_sim_v22.py` 扩到 47 项 PASS。手机已用 `pm install -r --user 0` 装上 0.10.25/63
+  （User 0 installed=true，User 96 installed=false；pid 8247；BridgeListener 绑定）；启动截图正常，
+  新 UI 元素和底部按钮均完整可见；规则 v22 保留、forward_enabled=true。
 
 ### 规则 v22（2026-12-21 晚）：Komi Store 更新 DSH Remote 的下载胶囊点了没反应（0.10.24 / 62）
 
