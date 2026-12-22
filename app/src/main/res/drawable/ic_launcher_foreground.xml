@@ -1,16 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- design/icons 里 D「beyond」的矢量版：半透明圆角相框 + 右下白色小方块的叠层。 -->
+<!-- One UI 9 原生图标包风格的前景：一个居中的白色大写 X，圆头、圆角、带极轻的下缘阴影。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 阴影只偏移 1dp、颜色压到 15% 透明，给白 X 一点立体感，不改变整体扁平玻璃的风格 -->
     <path
-        android:pathData="M44,33 H64 A11,11 0 0 1 75,44 V64 A11,11 0 0 1 64,75 H44 A11,11 0 0 1 33,64 V44 A11,11 0 0 1 44,33 Z"
-        android:strokeColor="#73FFFFFF"
-        android:strokeWidth="7"
+        android:pathData="M35,36 L73,74 M73,36 L35,74"
+        android:strokeColor="#26001A4D"
+        android:strokeWidth="11.5"
+        android:strokeLineCap="round"
         android:fillColor="#00000000" />
+    <!-- 主体：X 落在 66dp 圆形安全区内（35..73，线宽 10 圆头；最外角半径约 31.9 < 33） -->
     <path
-        android:pathData="M60,56 H68 A6,6 0 0 1 74,62 V70 A6,6 0 0 1 68,76 H60 A6,6 0 0 1 54,70 V62 A6,6 0 0 1 60,56 Z"
-        android:fillColor="#FFFFFFFF" />
+        android:pathData="M35,35 L73,73 M73,35 L35,73"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
 </vector>
