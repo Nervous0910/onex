@@ -17,3 +17,5 @@ _*.xml
 _*.json
 _*.py
 _*.log
+_*.txt
+*.jsonl

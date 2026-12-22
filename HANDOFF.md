@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.31` / versionCode `69`（手机已装 0.10.31，只装主用户；规则仍 v22） |
+| 当前版本 | `0.10.32` / versionCode `70`（手机已装 0.10.32，只装主用户；规则 v23） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,41 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v23（2026-12-22 晚）：一周通知样本审计（0.10.32 / 70）
+
+用户「分析通知样本，优化规则」。拉取手机 `files/notifications.jsonl` **28,153 条**
+（2026-12-15 23:14:35 → 2026-12-22 21:37:52，解析失败 0），用 `_audit_v22.py`（对齐判定链、
+跳过空标题空正文和 `flags&0x40000`）按 v22 复算：**693 条会转发（2.46%）**，其中 614 条走
+download，49 条走「常驻」，11 transit，6 call，6 delivery，4 nav，2 taxi，1 code。
+完整报告 **`SAMPLES_AUDIT.md`**（数据口径、逐项问题、v22→v23 对比、取舍）。要点：
+
+- **QQ 线路讨论被当高铁（9 条）**：`[GDCZTK]\d{1,4}` 把电路位号 `C3/C4` 当城际车次。
+  车次正则收紧（全局 valuePatterns 与 transit.valuePatterns 两处同步）：短号必须后跟「次」或
+  前面有 车次/车号/班次/列车；否则 G/D/T/Z/K 至少 3 位、C 至少 4 位。transit 短文本同步。
+  另 transit keywords 去掉纯品牌词 `12306/航旅纵横/飞常准`（Shizuku 加速列表「正在优化：铁路12306」2 条误标高铁）。
+- **QQ 来电被 taxi 抢 / 微信通话中落到「常驻」**：`call` 场景挪到 `taxi` 之前，并补 keywords
+  `语音通话中 / 正在通话 / 邀请你语音通话`；taxi 去掉泛名词 `打车/网约车/快车/专车/顺风车/出租车/正在呼叫/车牌`
+  （车牌仍由 valuePatterns 识别），补 `呼叫快车/呼叫专车/呼叫车辆/呼叫司机`（「正在呼叫」不含，避免聊天命中）。
+- **DSH Remote 汇报被 taxi 捞走（1 条）**：`DeepSeek Harness · 任务已完成 · …` 引用了规则关键词；
+  skipKeywords 加 `DeepSeek Harness · 任务`（只盖 remote_tasks 汇报；live_tasks 因源已 promoted 本来不接管）。
+- **B 站验证码数字在前漏网**：`【哔哩哔哩】534249为你的手机号登录注册验证码…`。新增
+  `数字4–8位 + 为/是/作为 + ≤14字 + 验证码/…` 模式到全局 valuePatterns、code.valuePatterns、code.shortTextPatterns；
+  模拟短文本 = `534249`（腾讯「验证码：342804」仍正常）。
+- **降噪**：skipPackages += `com.android.vending`（Play 自动更新 118 条：maintenance-v2、标题是
+  被更新 App 名、常带「还剩 1 小时」/空正文，旧版全走 download）、`com.sec.android.gallery3d`
+  （QuickDeleteService 删截图进度 11 条被当下载）。skipKeywords += `正在连接到服务器`（wssyncmldm+手表 15 条）、
+  `MaxHz 后台服务运行中`(3)、`正在启动 Shizuku`(2)、`等待 WiFi 连接`(1，Help Root 开机)。
+- **download.click `app` → `source`**：0.10.24 起 else 分支已有 `clickIntentOf(scene,pkg) ?: n.contentIntent ?: appLaunchIntentOf(pkg)`，
+  有目标直达下载页，Komi Store 无 contentIntent 仍退回打开首页。
+- 回放：v23 会转发 **534 条（1.90%）**（download 487 / call 19 / 常驻 16 / delivery 6 / nav 4 / code 2）；
+  净 −159 条（减 160 噪声/误报 + 补回 1 条真验证码）。重分类 15 条（微信通话中 12、QQ 来电 1、Shizuku 2）。
+- 验证：`_sim_v23.py` 62 项 PASS、`_sim_rules.py` 内置 7 条通过；设备 `files/rules.json` 热推 v23；
+  App **0.10.32 / 70**，CI 绿后 `pm install -r --user 0` 覆盖安装（user0 installed，user96 未装）。
+- 取舍：Play/相册整包跳过也意味着手动 Play 下载、相册导出进度不再上岛（各自原生通知仍在）；
+  要「只挡自动更新、保留手动下载」需要按 channel/状态过滤，本轮未做。场景关键词仍可能被聊天里的
+  「检票口/高铁」命中，彻底解法是场景 App 白名单，本轮未动。规则仍是**先改 rules.json、不发版也能热推**，
+  本次因新增 skip 项同步更新内置 asset 并升到 0.10.32。
 
 ### 0.10.31（2026-12-22 晚）：高速滑动掉帧优化
 

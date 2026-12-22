@@ -1,5 +1,5 @@
 {
-  "version": 22,
+  "version": 23,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -22,7 +22,9 @@
     "com.sec.android.app.voicenote",
     "com.sec.android.app.shealth",
     "com.samsung.android.app.interpreter",
-    "com.samsung.android.app.sreminder"
+    "com.samsung.android.app.sreminder",
+    "com.android.vending",
+    "com.sec.android.gallery3d"
   ],
   "forwardKeywords": [
     "骑手",
@@ -80,16 +82,22 @@
     "免运费",
     "生日快乐",
     "精选推荐",
-    "领券"
+    "领券",
+    "正在连接到服务器",
+    "MaxHz 后台服务运行中",
+    "正在启动 Shizuku",
+    "等待 WiFi 连接",
+    "DeepSeek Harness · 任务"
   ],
   "note2": "valuePatterns：命中就当「值得一眼看到」的信息，即使它不是常驻通知。这是和「进行中」并列的第二层判据。",
   "valuePatterns": [
     "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b|verification\\s*code|security\\s*code|passcode)[^\\dA-Za-z\\n]{0,18}([A-Za-z0-9]{4,8})(?![A-Za-z0-9])",
+    "(?<![A-Za-z0-9])([A-Za-z0-9]{4,8})\\s*(?:为|是|作为)\\s*(?:您|你)?的?[^。\\n]{0,14}?(?:验证码|校验码|动态码|动态密码|登录码|确认码|授权码|安全码|交易码|随机码)",
     "(?:取件码|提货码|取货码|凭码|密码)[^A-Za-z0-9\\n]{0,10}([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,5}){1,3}|[A-Za-z]?\\d{4,8})(?![A-Za-z0-9])",
     "(?:取餐码|取餐号|取单号|单号|凭号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})(?![A-Za-z0-9])",
     "(菜鸟驿站|丰巢|快递柜|驿站|速递易|兔喜|妈妈驿站)",
     "(?<![A-Za-z0-9])((?:CA|MU|CZ|HU|MF|ZH|3U|SC|FM|HO|9C|GS|KN|EU|TV|GJ|JD|BK|NS|PN|UQ|DR|FU|QW|RY|GT|AQ)\\d{3,4})(?!\\d)",
-    "(?<![A-Za-z0-9])([GDCZTK]\\d{1,4})(?!\\d)",
+    "(?:(?<![A-Za-z0-9])([GDCZTK]\\d{1,4})(?=\\s*次)|(?:车次|车号|班次|列车)\\s*[:：]?\\s*([GDCZTK]\\d{1,4})(?![A-Za-z0-9])|(?<![A-Za-z0-9])([GDTZK]\\d{3,4}|C\\d{4})(?!\\d))",
     "(?:检票口|登机口)[^A-Za-z0-9\\n]{0,4}([A-Za-z0-9]{1,5}(?:[AB东南西北])?)",
     "座位号?\\s*\\d+\\s*[A-Z]?",
     "候车厅|站台",
@@ -116,12 +124,14 @@
       "valuePatterns": [
         "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b|verification\\s*code|security\\s*code|passcode)[^\\dA-Za-z\\n]{0,18}([A-Za-z0-9]{4,8})(?![A-Za-z0-9])",
         "(?:取件码|提货码|取货码|凭码|密码)[^A-Za-z0-9\\n]{0,10}([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,5}){1,3}|[A-Za-z]?\\d{4,8})(?![A-Za-z0-9])",
-        "(?:取餐码|取餐号|取单号|单号|凭号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})(?![A-Za-z0-9])"
+        "(?:取餐码|取餐号|取单号|单号|凭号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})(?![A-Za-z0-9])",
+        "(?<![A-Za-z0-9])([A-Za-z0-9]{4,8})\\s*(?:为|是|作为)\\s*(?:您|你)?的?[^。\\n]{0,14}?(?:验证码|校验码|动态码|动态密码|登录码|确认码|授权码|安全码|交易码|随机码)"
       ],
       "shortTextPatterns": [
         "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b)[^\\dA-Za-z\\n]{0,18}([A-Za-z0-9]{4,8})",
         "(?:取件码|提货码|取货码)[^A-Za-z0-9\\n]{0,10}([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,5}){1,3}|[A-Za-z]?\\d{4,8})",
-        "(?:取餐码|取餐号|取单号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})"
+        "(?:取餐码|取餐号|取单号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})",
+        "(?<![A-Za-z0-9])([A-Za-z0-9]{4,8})\\s*(?:为|是|作为)\\s*(?:您|你)?的?[^。\\n]{0,14}?(?:验证码|校验码|动态码|动态密码|登录码|确认码|授权码|安全码|交易码|随机码)"
       ],
       "timeoutMinutes": 10,
       "click": "dismiss_only",
@@ -167,20 +177,17 @@
         "发车",
         "正点",
         "晚点",
-        "12306",
-        "航旅纵横",
-        "飞常准",
         "站台",
         "候车厅",
         "座位号"
       ],
       "valuePatterns": [
-        "(?<![A-Za-z0-9])([GDCZTK]\\d{1,4})(?!\\d)",
+        "(?:(?<![A-Za-z0-9])([GDCZTK]\\d{1,4})(?=\\s*次)|(?:车次|车号|班次|列车)\\s*[:：]?\\s*([GDCZTK]\\d{1,4})(?![A-Za-z0-9])|(?<![A-Za-z0-9])([GDTZK]\\d{3,4}|C\\d{4})(?!\\d))",
         "(?<![A-Za-z0-9])((?:CA|MU|CZ|HU|MF|ZH|3U|SC|FM|HO|9C|GS|KN|EU|TV|GJ|JD|BK|NS|PN|UQ|DR|FU|QW|RY|GT|AQ)\\d{3,4})(?!\\d)",
         "(?:检票口|登机口)[^A-Za-z0-9\\n]{0,4}([A-Za-z0-9]{1,5}(?:[AB东南西北])?)"
       ],
       "shortTextPatterns": [
-        "([GDCZTK]\\d{1,4})",
+        "([GDTZK]\\d{1,4}|C\\d{3,4})",
         "((?:CA|MU|CZ|HU|MF|ZH|3U|SC|FM|HO|9C|GS|KN|EU|TV|GJ|JD|BK|NS|PN|UQ|DR|FU|QW|RY|GT|AQ)\\d{3,4})",
         "(?:检票口|登机口)[^A-Za-z0-9\\n]{0,4}([A-Za-z0-9]{1,5}(?:[AB东南西北])?)",
         "(\\d{1,2}车\\s*\\d{1,2}[A-F]?)",
@@ -196,16 +203,29 @@
       ]
     },
     {
+      "id": "call",
+      "name": "通话",
+      "on": true,
+      "categories": [
+        "call"
+      ],
+      "shortTextPatterns": [
+        "通话中|来电|正在通话|通话结束",
+        "\\d+\\s*分钟|\\d+\\s*秒"
+      ],
+      "timeoutMinutes": 60,
+      "click": "source",
+      "keywords": [
+        "语音通话中",
+        "正在通话",
+        "邀请你语音通话"
+      ]
+    },
+    {
       "id": "taxi",
       "name": "打车",
       "on": true,
       "keywords": [
-        "打车",
-        "网约车",
-        "快车",
-        "专车",
-        "顺风车",
-        "出租车",
         "司机已接单",
         "司机已出发",
         "司机已到达",
@@ -213,7 +233,6 @@
         "正在接驾",
         "为您派车",
         "正在派单",
-        "正在呼叫",
         "寻找司机",
         "排队叫车",
         "已上车",
@@ -221,9 +240,12 @@
         "前往目的地",
         "请系好安全带",
         "上车点",
-        "车牌",
         "司机距您",
-        "司机距离您"
+        "司机距离您",
+        "呼叫快车",
+        "呼叫专车",
+        "呼叫车辆",
+        "呼叫司机"
       ],
       "valuePatterns": [
         "([京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-HJ-NP-Z][·•\\s-]?[A-HJ-NP-Z0-9]{5,6})"
@@ -283,20 +305,6 @@
       ]
     },
     {
-      "id": "call",
-      "name": "通话",
-      "on": true,
-      "categories": [
-        "call"
-      ],
-      "shortTextPatterns": [
-        "通话中|来电|正在通话|通话结束",
-        "\\d+\\s*分钟|\\d+\\s*秒"
-      ],
-      "timeoutMinutes": 60,
-      "click": "source"
-    },
-    {
       "id": "download",
       "name": "下载 / 安装",
       "on": true,
@@ -308,7 +316,7 @@
         "下载中|安装中|更新中|正在下载"
       ],
       "timeoutMinutes": 30,
-      "click": "app",
+      "click": "source",
       "keywords": [
         "下载已暂停",
         "下载暂停",
@@ -331,5 +339,6 @@
   "note18": "v19（2026-12-19，抄 NowBridge 的 D 组）：D1 新增 maxPillVisualWidth:10（胶囊短文本按视觉宽度截断：ASCII=1、CJK=2，抄 lo1.a/lo1.b；transit 短文本改用 05车08F）；D2 skipPackages 补避让名单：samsung.android.incallui / samsung.android.dialer / samsung.android.app.telephonyui / android.incallui / android.dialer / sec.android.app.voicenote / sec.android.app.shealth / samsung.android.app.interpreter；D3 indeterminate 进度由代码支持（progressIndeterminate / ProgressStyle.setProgressIndeterminate）。",
   "note19": "v20（2026-12-19）：skipPackages += com.samsung.android.app.sreminder（Samsung Assistant / 三星生活助手，它的 CHANNEL_ID_NOW_BAR 会从滴滴采数据生成通知——正在前往目的地/沪EJF250·白色/正在呼叫4种车型——didi 自己有原生实时窗，这些经 onex taxi 场景上岛就是多出来的第二张）。taxi keywords 去掉泛词「距您/距离您」（会误吃外卖「骑手距您」），换成「司机距您/司机距离您」。",
   "note20": "v21（2026-12-20）：B 组 4/2/3。场景新字段：applyTimeoutWhileActive（默认 false：进行中不计时，到 100%/最后阶段/非常驻后才按 timeoutMinutes 倒计时；true 才一上岛就算）；removeOriginal（默认 false，上岛后清通知栏原通知，只清可清的）；click 新增 dismiss_only（点一下只关胶囊）与 open_and_dismiss（打开并关胶囊），open_and_keep 为打开并保留。timeoutMinutes / defaultTimeoutMinutes 允许 0 = 永不过期。本版 code 场景开了 removeOriginal + click=dismiss_only。",
-  "note21": "v22（2026-12-21）：download 场景 click=app —— Komi Store（包名 zed.rainxch.githubstore）更新 DSH Remote 时的下载进度通知没有 contentIntent（只有 Pause/Delete 两个 action），旧 source 落到空目标，点胶囊没反应；改为 app 后点胶囊打开 Komi Store。0.10.24 另加通用兜底：source 下源通知无 contentIntent 也退到 App 首页。"
+  "note21": "v22（2026-12-21）：download 场景 click=app —— Komi Store（包名 zed.rainxch.githubstore）更新 DSH Remote 时的下载进度通知没有 contentIntent（只有 Pause/Delete 两个 action），旧 source 落到空目标，点胶囊没反应；改为 app 后点胶囊打开 Komi Store。0.10.24 另加通用兜底：source 下源通知无 contentIntent 也退到 App 首页。",
+  "note22": "v23（2026-12-22 晚，样本审计）：28153 条真机样本（12-15 23:14 → 12-22 21:37）复算后 693 条会转发。修四类问题：① 车次正则 [GDCZTK]\\d{1,4} 把 QQ 群聊里的 C3/C4 当成城际车次（11 条误放）；改为短号必须后跟「次」或带车次/车号/班次/列车上下文，否则 G/D/T/Z/K 至少 3 位且 C 至少 4 位；transit 短文本同步。② DSH Remote 的「任务已完成」长汇报引用了规则关键词，被 taxi 场景捞上岛；skipKeywords 加「DeepSeek Harness · 任务」只挡 remote_tasks 汇报。③ 验证码语序漏网：「534249为你的手机号登录注册验证码」数字在前时旧正则不命中；新增数字在前模式（code 场景 value/shortText + 全局 valuePatterns 同步）。另：transit keywords 去掉纯品牌名 12306/航旅纵横/飞常准（Shizuku 加速列表「正在优化：铁路12306」2 条曾被误标成高铁）。④ 降噪：skipPackages 加 com.android.vending（Play 自动更新 118 条/常显示随机 App 名与「还剩 1 小时」，误当下载）、com.sec.android.gallery3d（QuickDeleteService 删截图进度 11 条被误认成下载/安装）；skipKeywords 加「正在连接到服务器」（wssyncmldm/手表插件连接状态 15 条）、「MaxHz 后台服务运行中」「正在启动 Shizuku」「等待 WiFi 连接」（后台常驻/启动瞬时状态，纯噪声）。⑤ taxi：去掉泛名词 打车/网约车/快车/专车/顺风车/出租车/正在呼叫/车牌（容易命中聊天；车牌仍由 valuePatterns 识别），补 呼叫快车/呼叫专车/呼叫车辆/呼叫司机；call 场景移到 taxi 前，并补关键词 语音通话中/正在通话/邀请你语音通话（微信通话中通知的 category 为空，旧版落到「常驻」），第三方语音来电/通话按「通话」着色。⑥ download.click app→source：0.10.24 起无 contentIntent 会自动退回打开 App，有目标的直达具体页面（Komi Store 仍可打开）。"
 }
