@@ -140,6 +140,8 @@ object RuleEngine {
         val source: String,
         val forwardPackages: Set<String>,
         val skipPackages: Set<String>,
+        /** 按通知通道跳过：元素格式为 "包名/通道ID"（通道 ID 只在包内唯一，所以必须带包名） */
+        val skipChannels: Set<String>,
         val forwardKeywords: List<String>,
         val skipKeywords: List<String>,
         val valuePatterns: List<Regex>,
@@ -287,6 +289,7 @@ object RuleEngine {
             source = source,
             forwardPackages = root.stringSet("forwardPackages"),
             skipPackages = root.stringSet("skipPackages"),
+            skipChannels = root.stringSet("skipChannels"),
             forwardKeywords = root.stringList("forwardKeywords"),
             skipKeywords = root.stringList("skipKeywords"),
             valuePatterns = root.stringList("valuePatterns").mapNotNull {
@@ -363,10 +366,21 @@ object RuleEngine {
         return r.valuePatterns.any { it.containsMatchIn(hay) }
     }
 
-    /** 被规则显式排除的原因；null 表示没被排除 */
-    fun skipReason(pkg: String, title: CharSequence, text: CharSequence): String? {
+    /**
+     * 被规则显式排除的原因；null 表示没被排除。
+     * [channel] 可选：不传时跳过通道这一层（界面按 App 汇总「是否受规则允许」时没有具体通知的通道）。
+     */
+    fun skipReason(
+        pkg: String,
+        title: CharSequence,
+        text: CharSequence,
+        channel: String? = null
+    ): String? {
         val r = rules ?: return null
         if (pkg in r.skipPackages) return "跳过包名"
+        if (!channel.isNullOrEmpty() && "$pkg/$channel" in r.skipChannels) {
+            return "跳过通知通道：$channel"
+        }
         val hay = "$title $text".lowercase()
         r.skipKeywords.firstOrNull { hay.contains(it.lowercase()) }?.let { return "跳过关键词：$it" }
         return null
@@ -387,8 +401,12 @@ object RuleEngine {
     }
 
     /** 供界面显示：规则层面会不会拦这个 App */
-    fun isAllowedByRules(pkg: String, title: CharSequence, text: CharSequence): Boolean =
-        skipReason(pkg, title, text) == null
+    fun isAllowedByRules(
+        pkg: String,
+        title: CharSequence,
+        text: CharSequence,
+        channel: String? = null
+    ): Boolean = skipReason(pkg, title, text, channel) == null
 
     /** 场景开关存在 SharedPreferences 里的键；没写这个键就用 rules.json 里的默认值 */
     fun sceneKey(id: String): String = "scene_" + id

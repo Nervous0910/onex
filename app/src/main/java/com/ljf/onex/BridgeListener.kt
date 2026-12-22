@@ -129,7 +129,7 @@ class BridgeListener : NotificationListenerService() {
         val decision = when {
             override == false -> RuleEngine.Decision(false, "手动关闭")
             else -> {
-                val skip = RuleEngine.skipReason(pkg, title, text)
+                val skip = RuleEngine.skipReason(pkg, title, text, n.channelId)
                 when {
                     skip != null -> RuleEngine.Decision(false, skip)
                     isMediaNotification(n) -> RuleEngine.Decision(false, "媒体播放：系统面板已有原生实时窗，不接管")

@@ -1,5 +1,5 @@
 {
-  "version": 23,
+  "version": 24,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -22,9 +22,7 @@
     "com.sec.android.app.voicenote",
     "com.sec.android.app.shealth",
     "com.samsung.android.app.interpreter",
-    "com.samsung.android.app.sreminder",
-    "com.android.vending",
-    "com.sec.android.gallery3d"
+    "com.samsung.android.app.sreminder"
   ],
   "forwardKeywords": [
     "骑手",
@@ -340,5 +338,11 @@
   "note19": "v20（2026-12-19）：skipPackages += com.samsung.android.app.sreminder（Samsung Assistant / 三星生活助手，它的 CHANNEL_ID_NOW_BAR 会从滴滴采数据生成通知——正在前往目的地/沪EJF250·白色/正在呼叫4种车型——didi 自己有原生实时窗，这些经 onex taxi 场景上岛就是多出来的第二张）。taxi keywords 去掉泛词「距您/距离您」（会误吃外卖「骑手距您」），换成「司机距您/司机距离您」。",
   "note20": "v21（2026-12-20）：B 组 4/2/3。场景新字段：applyTimeoutWhileActive（默认 false：进行中不计时，到 100%/最后阶段/非常驻后才按 timeoutMinutes 倒计时；true 才一上岛就算）；removeOriginal（默认 false，上岛后清通知栏原通知，只清可清的）；click 新增 dismiss_only（点一下只关胶囊）与 open_and_dismiss（打开并关胶囊），open_and_keep 为打开并保留。timeoutMinutes / defaultTimeoutMinutes 允许 0 = 永不过期。本版 code 场景开了 removeOriginal + click=dismiss_only。",
   "note21": "v22（2026-12-21）：download 场景 click=app —— Komi Store（包名 zed.rainxch.githubstore）更新 DSH Remote 时的下载进度通知没有 contentIntent（只有 Pause/Delete 两个 action），旧 source 落到空目标，点胶囊没反应；改为 app 后点胶囊打开 Komi Store。0.10.24 另加通用兜底：source 下源通知无 contentIntent 也退到 App 首页。",
-  "note22": "v23（2026-12-22 晚，样本审计）：28153 条真机样本（12-15 23:14 → 12-22 21:37）复算后 693 条会转发。修四类问题：① 车次正则 [GDCZTK]\\d{1,4} 把 QQ 群聊里的 C3/C4 当成城际车次（11 条误放）；改为短号必须后跟「次」或带车次/车号/班次/列车上下文，否则 G/D/T/Z/K 至少 3 位且 C 至少 4 位；transit 短文本同步。② DSH Remote 的「任务已完成」长汇报引用了规则关键词，被 taxi 场景捞上岛；skipKeywords 加「DeepSeek Harness · 任务」只挡 remote_tasks 汇报。③ 验证码语序漏网：「534249为你的手机号登录注册验证码」数字在前时旧正则不命中；新增数字在前模式（code 场景 value/shortText + 全局 valuePatterns 同步）。另：transit keywords 去掉纯品牌名 12306/航旅纵横/飞常准（Shizuku 加速列表「正在优化：铁路12306」2 条曾被误标成高铁）。④ 降噪：skipPackages 加 com.android.vending（Play 自动更新 118 条/常显示随机 App 名与「还剩 1 小时」，误当下载）、com.sec.android.gallery3d（QuickDeleteService 删截图进度 11 条被误认成下载/安装）；skipKeywords 加「正在连接到服务器」（wssyncmldm/手表插件连接状态 15 条）、「MaxHz 后台服务运行中」「正在启动 Shizuku」「等待 WiFi 连接」（后台常驻/启动瞬时状态，纯噪声）。⑤ taxi：去掉泛名词 打车/网约车/快车/专车/顺风车/出租车/正在呼叫/车牌（容易命中聊天；车牌仍由 valuePatterns 识别），补 呼叫快车/呼叫专车/呼叫车辆/呼叫司机；call 场景移到 taxi 前，并补关键词 语音通话中/正在通话/邀请你语音通话（微信通话中通知的 category 为空，旧版落到「常驻」），第三方语音来电/通话按「通话」着色。⑥ download.click app→source：0.10.24 起无 contentIntent 会自动退回打开 App，有目标的直达具体页面（Komi Store 仍可打开）。"
+  "note22": "v23（2026-12-22 晚，样本审计）：28153 条真机样本（12-15 23:14 → 12-22 21:37）复算后 693 条会转发。修四类问题：① 车次正则 [GDCZTK]\\d{1,4} 把 QQ 群聊里的 C3/C4 当成城际车次（11 条误放）；改为短号必须后跟「次」或带车次/车号/班次/列车上下文，否则 G/D/T/Z/K 至少 3 位且 C 至少 4 位；transit 短文本同步。② DSH Remote 的「任务已完成」长汇报引用了规则关键词，被 taxi 场景捞上岛；skipKeywords 加「DeepSeek Harness · 任务」只挡 remote_tasks 汇报。③ 验证码语序漏网：「534249为你的手机号登录注册验证码」数字在前时旧正则不命中；新增数字在前模式（code 场景 value/shortText + 全局 valuePatterns 同步）。另：transit keywords 去掉纯品牌名 12306/航旅纵横/飞常准（Shizuku 加速列表「正在优化：铁路12306」2 条曾被误标成高铁）。④ 降噪：skipPackages 加 com.android.vending（Play 自动更新 118 条/常显示随机 App 名与「还剩 1 小时」，误当下载）、com.sec.android.gallery3d（QuickDeleteService 删截图进度 11 条被误认成下载/安装）；skipKeywords 加「正在连接到服务器」（wssyncmldm/手表插件连接状态 15 条）、「MaxHz 后台服务运行中」「正在启动 Shizuku」「等待 WiFi 连接」（后台常驻/启动瞬时状态，纯噪声）。⑤ taxi：去掉泛名词 打车/网约车/快车/专车/顺风车/出租车/正在呼叫/车牌（容易命中聊天；车牌仍由 valuePatterns 识别），补 呼叫快车/呼叫专车/呼叫车辆/呼叫司机；call 场景移到 taxi 前，并补关键词 语音通话中/正在通话/邀请你语音通话（微信通话中通知的 category 为空，旧版落到「常驻」），第三方语音来电/通话按「通话」着色。⑥ download.click app→source：0.10.24 起无 contentIntent 会自动退回打开 App，有目标的直达具体页面（Komi Store 仍可打开）。",
+  "skipChannels": [
+    "com.sec.android.gallery3d/QuickDeleteService",
+    "moe.shizuku.privileged.api/maxhz_background_v2",
+    "moe.shizuku.privileged.api/AdbStartWorker"
+  ],
+  "note23": "v24（2026-12-22 晚）：规则引擎新增按通知通道过滤 skipChannels（条目格式 包名/通道ID；通道 ID 只在包内唯一，必须带包名；在 skipPackages 之后、skipKeywords 之前生效，命中理由「跳过通知通道：…」；界面按 App 汇总时没有具体通知通道，不参与这一层）。\nPlay：实测本机 Play 商店 55.1.15，自动更新与手动安装（22:14:11 Google 翻译）都是 channel=maintenance-v2 / id=-56862258 / 正在下载 / 取消+管理通知 / 同一套进度字段，通道无法区分手动与自动。按用户选择「保留手动 Play 下载」，把 com.android.vending 移出 skipPackages（手动恢复上岛，自动更新也会恢复上岛）。\n已改用通道过滤的噪声：com.sec.android.gallery3d/QuickDeleteService（删截图进度，从整包跳过改为只挡该通道，保留相册其它通知）、moe.shizuku.privileged.api/maxhz_background_v2（MaxHz 后台自述）、moe.shizuku.privileged.api/AdbStartWorker（正在启动 Shizuku）；后两条原 skipKeywords 仍保留作兜底。"
 }
