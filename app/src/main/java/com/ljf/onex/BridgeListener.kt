@@ -934,12 +934,6 @@ class BridgeListener : NotificationListenerService() {
         // 之前同时设了 largeIcon，结果左右各出现一个同样的图标。
         val appIcon = iconOf(pkg)
         builder.setSmallIcon(appIcon ?: Icon.createWithResource(this, android.R.drawable.stat_notify_sync))
-        // 试验：One UI 9 展开后的 Now Bar 卡片无视 smallIcon，显示发通知的 OneX 启动图标；
-        // EXTRA_PREFER_SMALL_ICON 实测也无效（状态栏小胶囊本来就显示来源图标，展开卡片仍是 X）。
-        // 试试在 API 37+ 额外给 largeIcon 同一张来源圆形图标，看展开卡片是否改用它。
-        if (Build.VERSION.SDK_INT >= 37) {
-            appIcon?.let { builder.setLargeIcon(it) }
-        }
         // 0.10.8 实验过同时设 largeIcon（同一圆图）：展开卡片右上角**多出一个圆图标**、
         // 左侧 smallIcon 仍是系统套的圆角方容器 —— 无效且变丑，0.10.9 回退，别再试。
         // 不过：源通知自己带的「独立大图」（商品图 / 封面 / 头像）透传是另一回事（0.10.14）——
