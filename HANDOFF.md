@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.27` / versionCode `65`（手机已装 0.10.27，只装主用户；规则仍 v22） |
+| 当前版本 | `0.10.31` / versionCode `69`（手机已装 0.10.31，只装主用户；规则仍 v22） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,29 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 0.10.31（2026-12-22 晚）：高速滑动掉帧优化
+
+用户报「高速滑动有掉帧」。详见 **`SCROLL_PERF.md`**（测量方法、前后数字、取舍），要点：
+
+- 基线 0.10.27（50 App 全在一个 Lazy item + 每卡 10dp shadow + M3 Switch+scale）：
+  单次高速抛滑 92–104 帧里 4–9 帧 janky（3.85–9.78%），**一次卡顿 150–200ms**（第一次滚到巨型 App 卡时
+  同步组合全部 50 行）；连续快滑 1.55–2.03%。
+- 0.10.28 拆成每 5 App 一张懒加载卡 + 去 shadow；0.10.29 自写开关；但每次新卡进屏仍要 20–45ms
+  组合（gfxinfo 的 AnimationStart→PerformTraversalsStart 可看到每 ~14–16 帧一次），仍 3–10% janky。
+- **0.10.31 最终架构**：整页一次组合的 `Column(Modifier.weight(1f).verticalScroll(rememberScrollState()))`，
+  去掉 `LazyColumn`；`appGroups=chunked(5)` 只保留白卡分组外观，滑行中零 Composition/文字测量。
+  卡片 `SoftCard` 从 `Card+shadow+clip` 换成 `Column(background(shape)+border(shape))`；`OneUISwitch`
+  自绘（单 Box 54×48、toggleable Role.Switch、一个 0→1 spring `animateFloatAsState`、drawBehind 画胶囊轨道
+  +白圆点、lerp 颜色），去掉 M3 Switch 重图层与 `scale(1.06f)`；点按切换的弹簧动效保留。
+  实测切换「记录通知样本」prefs true→false→true，自绘开关可点、状态正确。
+- 复测：单次高速抛滑 124–128 帧，janky 1–5 帧（0.78–4.03%），p99 **9–14ms**（基线 150–200ms）；
+  连续快滑 776 帧 janky 9（1.16%），p99 13ms，90th 8ms，Slow UI thread 9，Missed Vsync 0。
+  `am start -W` 热启 TotalTime 143ms；代价是进入页面一次性组合全部 50 行（PackageIndex 上限 200，
+  真到 200 行会更慢一次，但滚动不受影响）。adb `input` 进程本身会给连续快滑带约 3 帧噪声。
+- commit `a64a6ac`，CI `51064415364` 绿；release v0.10.31（12,944,429 B，sha16 `01a3fd4da94ddb27`）。
+  手机 `pm install -r --user 0` 成功（User96 未装）；`_sim_v31.py` 50 PASS；
+  界面截图 `design/screens/0.10.31-oneui9.png`。
 
 ### 0.10.27（2026-12-22 晚）：软件名正式改为 **OneX**
 
