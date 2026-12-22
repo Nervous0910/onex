@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.26` / versionCode `64`（手机已装 0.10.26，只装主用户；规则仍 v22） |
+| 当前版本 | `0.10.27` / versionCode `65`（手机已装 0.10.27，只装主用户；规则仍 v22） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,23 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 0.10.27（2026-12-22 晚）：软件名正式改为 **OneX**
+
+- 用户要求「软件名正式改为 OneX」。改的是展示名：
+  - `res/values/strings.xml` 的 `app_name`: `onex` → **`OneX`**（桌面图标下、设置里应用名、最近任务都读它）；
+  - `MainScreen.kt` 顶部大标题 `"onex"` → **`"OneX"`**；
+  - Manifest 里 `BridgeListener` 的 `android:label="onex 通知转发"` → **`"OneX 通知转发"`**（通知使用权列表里显示）；
+  - `README.md` 标题 `# nowbar-bridge` → `# OneX`；HANDOFF 标题和定位句里的 onex → OneX。
+- **没改**：包名/namespace `com.ljf.onex`、仓库 `Nervous0910/onex`、下载 URL、prefs 键、
+  目录 `nowbar-bridge`、channel id、通知 action 字符串（改了会丢数据或让已授权监听断掉）。
+- commit `ddf3821`；CI run `51057013259` 首次绿；release v0.10.27（APK 12,944,429 B，sha256 前 16 位
+  `22a4b7e715ba2e58`）。APK 里 `resources.arsc` 含 `OneX`，androguard 读回 appName=OneX /
+  versionName=0.10.27 / versionCode=65。
+- 手机 `pm install -r --user 0` 成功（User 0 0.10.27/65 installed=true，User 96 installed=false；
+  pid 20457）；应用抽屉截图标签已是 **OneX**、App 内大标题已是 **OneX**
+  （`design/screens/0.10.27-OneX-icon.png`、`design/screens/0.10.27-oneui9-OneX.png`）。
+- `_sim_v27.py` 48 PASS（新增 app_name/标题/服务标签断言），规则仍 v22。
 
 ### 0.10.26（2026-12-22 晚）：启动图标换成大写 X
 
@@ -748,7 +765,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 ### 竞品 / 可借鉴（2026-12-18 由 phone 会话转来）
 
-四款 Now Bar 竞品，**全部是 LSPosed/Xposed 模块（要 root 后 hook SystemUI）**；onex 不 root、走通知监听 ⇒ 只能借产品与交互，不能借实现：
+四款 Now Bar 竞品，**全部是 LSPosed/Xposed 模块（要 root 后 hook SystemUI）**；OneX 不 root、走通知监听 ⇒ 只能借产品与交互，不能借实现：
 
 - **Dynamic Island** https://github.com/sampple-korea/dynamicisland — One UI (Android 15+)；把胶囊做成环绕前摄的岛，展开 live 卡片：通话 / 音乐 / 导航 / 计时器 / 通知
 - **Now Bar Color** https://github.com/TAVATAAN/OneUI-Now-Bar-Color — 自定义锁屏与 AOD 的 Now Bar 胶囊背景色，AMOLED 与 LCD 分别适配
@@ -756,7 +773,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 - **Dressroom Advanced** https://github.com/BlueOutside/Dressroom-Advanced — 锁屏编辑器里的时钟/小组件/Now Bar 控件、可变字体
 
 对 onex **真正能借鉴的**（无 root 范围内）：
-- 覆盖面清单（通话/导航/计时器/通知…）：onex 已有 call（第三方通话）/ nav / download / delivery / code；系统自带时钟（闹钟/计时器）与媒体留给系统，已 skip 时钟、B 站
+- 覆盖面清单（通话/导航/计时器/通知…）：OneX 已有 call（第三方通话）/ nav / download / delivery / code；系统自带时钟（闹钟/计时器）与媒体留给系统，已 skip 时钟、B 站
 - 「颜色适配」：图标主色已做；AMOLED 深底上很浅的颜色可再加对比度保护（白底图标已滤掉）
 - 其余（岛形状、玻璃卡片、可拖进度条、滑动最小化、动画、RemoteViews 嵌入、状态栏图标淡出）都是 SystemUI 层，无 root 做不到
 

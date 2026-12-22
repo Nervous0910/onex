@@ -13,6 +13,7 @@
 | OneX 升级后 | 0.10.24 / 62 仍在主用户；规则 v22；`forward_enabled=true`；BridgeListener 已绑定；分身用户 96 未装 |
 | 本轮之后 | **0.10.25 / 63**；手机已安装 0.10.25（仅 `--user 0`）；规则仍 v22（不需要改规则） |
 | 图标轮（2026-12-22 晚） | **0.10.26 / 64**：启动图标前景从 D 叠层改为大写 X；手机已安装 |
+| 改名轮（2026-12-22 晚） | **0.10.27 / 65**：软件展示名正式 OneX（app label / 标题 / 服务 label）；手机已安装 |
 
 升级后无线调试的 mDNS 从 `_adb-tls-connect._tcp`（随机端口）变成了 `_adb._tcp 192.168.31.97:5555`，
 `adb connect 192.168.31.97:5555` 后可正常操作；稍后 `_adb-tls-connect._tcp` 也回来，两条 transport 指向同一台。
@@ -144,3 +145,14 @@
   CI run `51055318217` 成功；APK 12,944,429 B（sha256 前 16 位 `43110c4289b14510`）。
 - 手机装 0.10.26 后应用抽屉截图：蓝渐变 squircle 上一个居中的大型白色 X，与 One UI 9 原生图标同排显示。
   单枚截图 `design/screens/0.10.26-x-icon.png`（整页 `_oneui9_study/app_drawer_icon.png`，含其他 App，不入库）。
+
+## 七、0.10.27：软件名正式改为 OneX
+
+- `app_name`、`MainScreen` 顶部标题、`BridgeListener` 的服务标签统一成 **OneX / OneX 通知转发**；
+  `README.md` 与 `HANDOFF.md` 标题也改大写。包名 `com.ljf.onex`、仓库 `Nervous0910/onex`、
+  下载 URL、prefs 键、目录 `nowbar-bridge` 与通知 action 字符串全部保留（改这些会丢数据 / 断授权）。
+- commit `ddf3821`；CI run `51057013259` 首次绿；release v0.10.27（12,944,429 B，sha256 前 16 位
+  `22a4b7e715ba2e58`）；手机已 `--user 0` 安装 0.10.27/65（User96 未装）。
+- 实测：桌面应用抽屉里图标下写着 **OneX**（`design/screens/0.10.27-OneX-icon.png`），
+  App 内标题 **OneX**（`design/screens/0.10.27-oneui9-OneX.png`）；androguard 读回 appName=OneX。
+- `_sim_v27.py` 48 PASS；规则仍 v22。
