@@ -361,6 +361,8 @@ class BridgeListener : NotificationListenerService() {
         json.put("picture", e.containsKey(Notification.EXTRA_PICTURE))
         // 源通知自己是否用了 ProgressStyle（B 继承的样本来源；有就可以验 inheritSourceProgressStyle）
         json.put("srcProgressStyle", e.containsKey(KEY_PS_SEGMENTS) || e.containsKey(KEY_PS_STYLED))
+        // Android 17（API 37）的新实时窗模板：源通知用 MetricStyle 时记一下，便于排查为什么没带指标
+        json.put("srcMetricStyle", e.getString(Notification.EXTRA_TEMPLATE)?.endsWith("MetricStyle") == true)
         // A4 阶段模型：记下这条通知的场景阶段（index/count）——审计/调参用
         runCatching {
             RuleEngine.ensureLoaded(this)
@@ -428,6 +430,9 @@ class BridgeListener : NotificationListenerService() {
         const val KEY_PS_STYLED = "android.styledByProgress"
         const val KEY_PS_PROGRESS = "android.progress"
         const val KEY_PS_INDETERMINATE = "android.progressIndeterminate"
+        /** Android 17 的 MetricStyle 隐藏 extras（照 AOSP Notification.MetricStyle.addExtras 抄的） */
+        const val KEY_METRICS = "android.metrics"
+        const val KEY_METRICS_CRITICAL_INDEX = "android.metrics.criticalIndex"
 
         private val recentRecords = HashMap<String, Long>()
 
@@ -816,6 +821,11 @@ class BridgeListener : NotificationListenerService() {
         val n = sbn.notification ?: return
         val e = n.extras ?: return
         val nm = getSystemService(NotificationManager::class.java) ?: return
+        // Android 17 的新模板 MetricStyle（最多 3 个指标；Now Bar 会把它当实时窗）：
+        // 源通知没升成原生实时窗时我们接管。这里不重建 Metric 对象，而是把它 addExtras 里的
+        // android.metrics / criticalIndex / template 原样搬过去，让 SystemUI 自己恢复模板。
+        val metricExtras = metricStyleExtrasOf(e)
+        val metricStyleSource = metricExtras != null
 
         val ch = NotificationChannel(
             CHANNEL_ID,
@@ -845,11 +855,13 @@ class BridgeListener : NotificationListenerService() {
         }
 
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle(contentTitle)
             .setContentText(contentText)
             .setOngoing(true)
-            .setShortCriticalText(shortText.toString())
             .setRequestPromotedOngoing(true)
+        // MetricStyle 的通知可以不写标题（系统会用 critical metric 当标题，垫底才显示 App 名）；
+        // 而且它不支持正文/大文本/进度，所以那几样只在非 MetricStyle 时设置。
+        if (!(metricStyleSource && title.isEmpty())) builder.setContentTitle(contentTitle)
+        if (!metricStyleSource) builder.setShortCriticalText(shortText.toString())
 
         // 尽量沿用源通知的语义字段：副标题、时间、颜色、分类、进度、第一个按钮。
         // 原生 App 的实时窗之所以"看着对"，就是因为它把这些字段都填了，而不是只填标题正文。
@@ -865,11 +877,13 @@ class BridgeListener : NotificationListenerService() {
         val max = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val cur = e.getInt(Notification.EXTRA_PROGRESS, 0)
         val indeterminate = e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
-        if (max > 0) {
-            builder.setProgress(max, cur.coerceIn(0, max), false)
-        } else if (indeterminate) {
-            // D3：不确定进度（没有 max）照源通知的语义传下去
-            builder.setProgress(0, 0, true)
+        if (!metricStyleSource) {
+            if (max > 0) {
+                builder.setProgress(max, cur.coerceIn(0, max), false)
+            } else if (indeterminate) {
+                // D3：不确定进度（没有 max）照源通知的语义传下去
+                builder.setProgress(0, 0, true)
+            }
         }
         // A4：阶段信息（场景 stages 命中；只用于 ProgressStyle 分段与记录，不影响是否上岛）
         val stageInfo = scene?.stageOf(title, text)
@@ -881,14 +895,14 @@ class BridgeListener : NotificationListenerService() {
         if (timeoutMs > 0 && (scene?.applyTimeoutWhileActive == true || terminal)) {
             builder.setTimeoutAfter(timeoutMs)
         }
-        val styledByProgress = if (max > 0 || indeterminate) {
+        val styledByProgress = if (!metricStyleSource && (max > 0 || indeterminate)) {
             applyProgressStyle(builder, max, cur, e, pkg, stageInfo, color, indeterminate)
         } else false
 
         // 源通知用 BigTextStyle 时，长的正文在 EXTRA_BIG_TEXT 里，EXTRA_TEXT 只是被截断的那一句。
         // 不继承它，胶囊上的正文永远比源通知短一截 —— 这是「像原生」最后一块拼图。
         // 一个通知只能有一种 style，所以进度走了 ProgressStyle 时就不再套 BigText。
-        if (!styledByProgress) {
+        if (!styledByProgress && !metricStyleSource) {
             val bigText = e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
             if (bigText.isNotEmpty() && bigText != contentText) {
                 builder.setStyle(Notification.BigTextStyle().bigText(bigText))
@@ -924,7 +938,7 @@ class BridgeListener : NotificationListenerService() {
         // 左侧 smallIcon 仍是系统套的圆角方容器 —— 无效且变丑，0.10.9 回退，别再试。
         // 不过：源通知自己带的「独立大图」（商品图 / 封面 / 头像）透传是另一回事（0.10.14）——
         // 它会被画在展开卡右上角，是想要的效果；只有「源只是把 App 图标塞进大图位」才跳过。
-        largeIconFromSource(n, pkg)?.let { builder.setLargeIcon(it) }
+        if (!metricStyleSource) largeIconFromSource(n, pkg)?.let { builder.setLargeIcon(it) }
 
         // 0.10.19：按「场景 + 包名」分槽。同一个槽的新状态覆盖旧卡（同一个 id）；
         // 不同槽（外卖 vs 下载）各有各的 id → 两张实时窗可以同时存在，不再互相顶掉。
@@ -956,6 +970,9 @@ class BridgeListener : NotificationListenerService() {
                 if (click != null) builder.setContentIntent(click)
             }
         }
+
+        // 最后再把 MetricStyle 的隐藏 extras 合进去；必须在所有 setStyle 之后、build 之前。
+        if (metricExtras != null) builder.addExtras(metricExtras)
 
         nm.notify(notifyId, builder.build())
         synchronized(forwardedSlots) { forwardedSlots[slotKey] = ForwardedSlot(pkg, sbn.id, notifyId) }
@@ -1036,6 +1053,33 @@ class BridgeListener : NotificationListenerService() {
         if (max > 0) return cur >= max
         if (stage != null) return stage.index >= stage.count
         return (n.flags and Notification.FLAG_ONGOING_EVENT) == 0
+    }
+
+    /**
+     * Android 17（API 37）新增的 MetricStyle 实时窗模板：最多 3 个指标（标签+值+可选单位），
+     * 适合健身、计时器、出行。它把自己的数据放在隐藏 extras：
+     *   android.template = android.app.Notification$MetricStyle
+     *   android.metrics = ArrayList<Bundle>（每项是 value/label/semanticStyle 的 Bundle）
+     *   android.metrics.criticalIndex = 哪个指标上状态栏芯片（默认 0）
+     *
+     * 只做「透传」：原样搬这几个 key，不重建 Notification.Metric 对象（fromBundle 是 private，
+     * 而且不同 MetricValue 子类的 bundle 结构要逐个猜）。这样不用反射，也能让 SystemUI 用
+     * 它自己的 restoreFromExtras 还原同一套指标。源通知真的带了 MetricStyle 才会走到这。
+     */
+    private fun metricStyleExtrasOf(e: Bundle): Bundle? {
+        if (Build.VERSION.SDK_INT < 37) return null
+        val template = e.getString(Notification.EXTRA_TEMPLATE) ?: return null
+        if (!template.endsWith("Notification\$MetricStyle")) return null
+        @Suppress("DEPRECATION")
+        val metrics: ArrayList<Bundle>? = e.getParcelableArrayList(KEY_METRICS)
+        if (metrics.isNullOrEmpty()) return null
+        return Bundle().apply {
+            putString(Notification.EXTRA_TEMPLATE, template)
+            putParcelableArrayList(KEY_METRICS, metrics)
+            if (e.containsKey(KEY_METRICS_CRITICAL_INDEX)) {
+                putInt(KEY_METRICS_CRITICAL_INDEX, e.getInt(KEY_METRICS_CRITICAL_INDEX, 0))
+            }
+        }
     }
 
     /** B3：给点击行为用的广播 PendingIntent（点胶囊 → BridgeActionReceiver） */

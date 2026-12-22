@@ -1,8 +1,12 @@
 package com.ljf.onex
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +18,10 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -29,7 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -38,6 +48,10 @@ import androidx.compose.ui.unit.dp
  * 列表里的开关是「这个 App 允不允许上岛」，与 rules.json 的判定合并成最终结果。
  * 注意：2026-12-14 起白名单不再无条件放行，所以这里显示的是「规则会不会拦这个 App」，
  * 不等于「它的通知一定会/不会上岛」——最终还要看场景、关键词和语义闸。
+ *
+ * 2026-12-22（0.10.25）One UI 9 风格改版：背景用暖→冷柔和渐变，内容都装进白色大圆角卡
+ * （28dp 级别、极浅描边和柔和阴影，对应 One UI 9 通知/快捷面板的玻璃卡片），开关改成系统蓝、
+ * 场景一项一张卡，按钮改胶囊；文字层级也按 One UI 9 调粗了一点。功能与数据流一行没动。
  */
 @Composable
 fun MainScreen(
@@ -52,32 +66,47 @@ fun MainScreen(
     onClearBinding: () -> Unit,
     onNotificationAccess: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
+    val ox = LocalOneXColors.current
+    val background = Brush.verticalGradient(listOf(ox.pageTop, ox.pageMid, ox.pageBottom))
+
+    Box(modifier = Modifier.fillMaxSize().background(background)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 // targetSdk 35+ 起系统强制 edge-to-edge，内容会画到状态栏/导航栏底下，
                 // 所以这里要让出系统栏的位置，否则标题会被状态栏压住
                 .systemBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 18.dp)
         ) {
-            Text(
-                text = "onex",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = statusLine(state),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(Modifier.height(14.dp))
+
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Text(
+                    text = "onex",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = ox.textPrimary
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (state.listenerGranted) ox.statusGood else ox.statusBad)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = statusLine(state),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ox.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
 
             if (!state.listenerGranted) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 WarningCard(
                     title = "还没有通知使用权",
                     body = "没有它读不到别的 App 的通知，现在什么都转发不了。",
@@ -87,7 +116,7 @@ fun MainScreen(
             }
 
             if (state.bindingBroken) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 WarningCard(
                     title = "绑定的规则文件读不到了",
                     body = "规则现在用的是 App 自己的副本（v" + state.ruleVersion + "）。" +
@@ -98,20 +127,17 @@ fun MainScreen(
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            SoftCard(shape = RoundedCornerShape(30.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
                     SwitchRow(
                         title = "转发到实时窗",
                         subtitle = if (state.forwardOn) "已开启 · 命中的通知会顶到实时窗" else "已关闭 · 只记录不转发",
                         checked = state.forwardOn,
                         onCheckedChange = onForwardChanged
                     )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    HorizontalDivider(color = ox.hairline)
                     SwitchRow(
                         title = "记录通知样本",
                         subtitle = "已记录 " + humanSize(state.logBytes) + " · 用来判断哪些 App 值得上岛",
@@ -121,12 +147,16 @@ fun MainScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
             if (state.apps.isEmpty() && state.scenes.isEmpty()) {
                 EmptyHint(state.recordOn)
             } else {
-                LazyColumn(modifier = Modifier.weight(1f)) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 4.dp)
+                ) {
                     if (state.scenes.isNotEmpty()) {
                         item(key = "scenes_header") {
                             SectionHeader(
@@ -135,36 +165,33 @@ fun MainScreen(
                             )
                         }
                         items(items = state.scenes, key = { "scene_" + it.id }) { row ->
-                            SceneRowItem(row = row, onToggle = { onSceneToggle(row.id, !row.on) })
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                            SceneCard(row = row, onToggle = { onSceneToggle(row.id, !row.on) })
                         }
                     }
-                    item(key = "apps_header") {
-                        if (state.scenes.isNotEmpty()) Spacer(Modifier.height(10.dp))
-                        SectionHeader(
-                            title = "各 App 的规则状态",
-                            trailing = if (state.apps.isEmpty()) {
-                                ""
-                            } else {
-                                "${state.apps.count { it.allowed }} / ${state.apps.size}"
-                            }
-                        )
-                    }
-                    items(items = state.apps, key = { it.pkg }) { row ->
-                        AppRowItem(row = row, onCycle = { onAppCycle(row.pkg) })
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    if (state.apps.isNotEmpty()) {
+                        item(key = "apps_header") {
+                            if (state.scenes.isNotEmpty()) Spacer(Modifier.height(2.dp))
+                            SectionHeader(
+                                title = "各 App 的规则状态",
+                                trailing = "${state.apps.count { it.allowed }} / ${state.apps.size}"
+                            )
+                        }
+                        item(key = "apps_card") {
+                            AppsCard(apps = state.apps, onCycle = onAppCycle)
+                        }
                     }
                 }
             }
 
-            if (state.apps.isNotEmpty()) Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             if (state.lastResult.isNotEmpty()) {
                 Text(
                     text = "最近一次判断：" + state.lastResult,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ox.textSecondary,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
                 Spacer(Modifier.height(6.dp))
             }
@@ -173,84 +200,174 @@ fun MainScreen(
                 Text(
                     text = state.message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = ox.accent,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
                 Spacer(Modifier.height(6.dp))
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onExportRules, modifier = Modifier.weight(1f)) {
-                    Text("导出规则", style = MaterialTheme.typography.labelLarge)
-                }
-                OutlinedButton(onClick = onImportRules, modifier = Modifier.weight(1f)) {
-                    Text("导入/绑定规则", style = MaterialTheme.typography.labelLarge)
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OneXPillButton(
+                    text = "导出规则",
+                    onClick = onExportRules,
+                    modifier = Modifier.weight(1f),
+                    kind = PillKind.Glass
+                )
+                OneXPillButton(
+                    text = "导入/绑定规则",
+                    onClick = onImportRules,
+                    modifier = Modifier.weight(1f),
+                    kind = PillKind.Primary
+                )
             }
-            Spacer(Modifier.height(6.dp))
-            OutlinedButton(onClick = onClearLog, modifier = Modifier.fillMaxWidth()) {
-                Text("清空记录与统计", style = MaterialTheme.typography.labelLarge)
-            }
+            Spacer(Modifier.height(8.dp))
+            OneXPillButton(
+                text = "清空记录与统计",
+                onClick = onClearLog,
+                modifier = Modifier.fillMaxWidth(),
+                kind = PillKind.Soft
+            )
+            Spacer(Modifier.height(10.dp))
         }
     }
 }
 
-/** 分区标题：左边名字，右边一句计数（场景 N/M 已开、App N/M 允许） */
+/** 分区标题：左边名字，右边淡蓝计数胶囊（场景 N/M 已开、App N/M 允许） */
 @Composable
 private fun SectionHeader(title: String, trailing: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val ox = LocalOneXColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium
+            color = ox.textPrimary
         )
+        Spacer(Modifier.weight(1f))
         if (trailing.isNotEmpty()) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = trailing,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(shape = RoundedCornerShape(50), color = ox.badgeBg) {
+                Text(
+                    text = trailing,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ox.accent
+                )
+            }
         }
     }
-    Spacer(Modifier.height(6.dp))
 }
 
-/** 场景那一行：名字 + 它到底在看什么 + 近 24 小时命中几次 + 开关 */
+/** 一张白卡 = 一个场景（对应 One UI 9 的通知/设置卡片） */
 @Composable
-private fun SceneRowItem(row: SceneRow, onToggle: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = row.name, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = row.hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = if (row.count24h > 0) {
-                    // 说的是「上岛了几次」而不是「命中了几条通知」：同一通电话的计时通知
-                    // 每隔几秒重发一次，每次都会刷新胶囊，所以这个数字天然会比通知条数大
-                    "近 24 小时上岛 " + row.count24h + " 次"
-                } else {
-                    "近 24 小时没上过岛"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (row.count24h > 0) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outline
-                }
-            )
+private fun SceneCard(row: SceneRow, onToggle: () -> Unit) {
+    val ox = LocalOneXColors.current
+    SoftCard(shape = RoundedCornerShape(26.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = row.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ox.textPrimary
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = row.hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ox.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (row.count24h > 0) {
+                        // 说的是「上岛了几次」而不是「命中了几条通知」：同一通电话的计时通知
+                        // 每隔几秒重发一次，每次都会刷新胶囊，所以这个数字天然会比通知条数大
+                        "近 24 小时上岛 " + row.count24h + " 次"
+                    } else {
+                        "近 24 小时没上过岛"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (row.count24h > 0) ox.accent else ox.textTertiary
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            OneUISwitch(checked = row.on, onCheckedChange = { onToggle() })
         }
-        Switch(checked = row.on, onCheckedChange = { onToggle() })
     }
+}
+
+@Composable
+private fun AppsCard(apps: List<AppRow>, onCycle: (String) -> Unit) {
+    val ox = LocalOneXColors.current
+    SoftCard(shape = RoundedCornerShape(26.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+            apps.forEachIndexed { index, row ->
+                AppRowItem(row = row, onCycle = { onCycle(row.pkg) })
+                if (index != apps.lastIndex) {
+                    HorizontalDivider(color = ox.hairline)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 白色大圆角卡：白到略带透明，细白描边 + 很柔和的一圈阴影。
+ * 对应 One UI 9 通知面板那种浮在柔和底色上的玻璃卡，但不做实时模糊（没系统壁纸、成本也高）。
+ */
+@Composable
+private fun SoftCard(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(28.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val ox = LocalOneXColors.current
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(10.dp, shape, clip = false, ambientColor = ox.shadow, spotColor = ox.shadow),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = ox.card),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, ox.cardBorder)
+    ) {
+        Column(content = content)
+    }
+}
+
+/**
+ * One UI 9 风格的开关：胶囊轨道 + 白圆点，不带对勾图标，颜色用系统蓝。
+ * muted=true 时给「跟随规则」用：圆点压成灰色，一眼看出是规则在管而不是手动开。
+ */
+@Composable
+private fun OneUISwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    muted: Boolean = false
+) {
+    val ox = LocalOneXColors.current
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = Modifier.scale(1.06f),
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = ox.switchThumb,
+            checkedTrackColor = ox.switchOn,
+            checkedBorderColor = Color.Transparent,
+            checkedIconColor = Color.Transparent,
+            uncheckedThumbColor = if (muted) ox.textTertiary else ox.switchThumb,
+            uncheckedTrackColor = ox.switchOff,
+            uncheckedBorderColor = Color.Transparent,
+            uncheckedIconColor = Color.Transparent
+        )
+    )
 }
 
 @Composable
@@ -267,67 +384,63 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val ox = LocalOneXColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(text = title, style = MaterialTheme.typography.titleSmall, color = ox.textPrimary)
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ox.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Spacer(Modifier.width(12.dp))
+        OneUISwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
 @Composable
 private fun AppRowItem(row: AppRow, onCycle: () -> Unit) {
+    val ox = LocalOneXColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = row.label,
                 style = MaterialTheme.typography.bodyLarge,
+                color = ox.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(Modifier.height(1.dp))
             Text(
                 text = row.lastTitle.ifBlank { row.pkg } + " · " + ago(row.lastTs) + " · " + row.count + " 条",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ox.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(Modifier.height(1.dp))
             Text(
                 text = switchLabel(row),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (row.switch == AppSwitch.FOLLOW) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.primary
-                }
+                color = if (row.switch == AppSwitch.FOLLOW) ox.textTertiary else ox.accent
             )
         }
-        Switch(
+        Spacer(Modifier.width(12.dp))
+        OneUISwitch(
             checked = row.switch == AppSwitch.FORCE_ON,
             onCheckedChange = { onCycle() },
             // 「跟随规则」的开关做成灰的：一眼能看出这是规则在管，不是你自己关的
-            colors = if (row.switch == AppSwitch.FOLLOW) {
-                SwitchDefaults.colors(
-                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                )
-            } else {
-                SwitchDefaults.colors()
-            }
+            muted = row.switch == AppSwitch.FOLLOW
         )
     }
 }
@@ -341,44 +454,98 @@ private fun switchLabel(row: AppRow): String = when (row.switch) {
 
 @Composable
 private fun EmptyHint(recordOn: Boolean) {
+    val ox = LocalOneXColors.current
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 36.dp, start = 12.dp, end = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = if (recordOn) "还没有收到过通知" else "记录已关闭，先打开上面的「记录通知样本」",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = ox.textSecondary
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = "等有 App 发过通知，这里就会按最近活跃排出来",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = ox.textTertiary
         )
+    }
+}
+
+private enum class PillKind { Primary, Glass, Soft }
+
+@Composable
+private fun OneXPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: PillKind = PillKind.Glass
+) {
+    val ox = LocalOneXColors.current
+    val shape = RoundedCornerShape(50)
+    val m = modifier.height(48.dp)
+    val padding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+    when (kind) {
+        PillKind.Primary -> Button(
+            onClick = onClick,
+            modifier = m,
+            shape = shape,
+            contentPadding = padding,
+            colors = ButtonDefaults.buttonColors(containerColor = ox.accent, contentColor = Color.White)
+        ) {
+            Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+        PillKind.Glass -> OutlinedButton(
+            onClick = onClick,
+            modifier = m,
+            shape = shape,
+            contentPadding = padding,
+            border = BorderStroke(1.dp, ox.buttonBorder),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = ox.buttonBg, contentColor = ox.textPrimary)
+        ) {
+            Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+        PillKind.Soft -> Button(
+            onClick = onClick,
+            modifier = m,
+            shape = shape,
+            contentPadding = padding,
+            colors = ButtonDefaults.buttonColors(containerColor = ox.buttonSoft, contentColor = ox.textSecondary)
+        ) {
+            Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
     }
 }
 
 @Composable
 private fun WarningCard(title: String, body: String, action: String, onAction: () -> Unit) {
+    val ox = LocalOneXColors.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = ox.warnBg),
+        border = BorderStroke(1.dp, ox.warnBorder)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onErrorContainer
+                color = ox.warnText
             )
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer
+                color = ox.warnText
             )
-            TextButton(onClick = onAction, modifier = Modifier.padding(top = 2.dp)) {
-                Text(action)
+            Spacer(Modifier.height(2.dp))
+            TextButton(
+                onClick = onAction,
+                contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = ox.warnAction)
+            ) {
+                Text(action, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
