@@ -145,8 +145,13 @@ download，49 条走「常驻」，11 transit，6 call，6 delivery，4 nav，2 
   有目标直达下载页，Komi Store 无 contentIntent 仍退回打开首页。
 - 回放：v23 会转发 **534 条（1.90%）**（download 487 / call 19 / 常驻 16 / delivery 6 / nav 4 / code 2）；
   净 −159 条（减 160 噪声/误报 + 补回 1 条真验证码）。重分类 15 条（微信通话中 12、QQ 来电 1、Shizuku 2）。
-- 验证：`_sim_v23.py` 62 项 PASS、`_sim_rules.py` 内置 7 条通过；设备 `files/rules.json` 热推 v23；
-  App **0.10.32 / 70**，CI 绿后 `pm install -r --user 0` 覆盖安装（user0 installed，user96 未装）。
+- 验证：`_sim_v23.py` 62 项 PASS、`_sim_rules.py` 内置 7 条通过。规则/版本提交 `e6c2aac`；
+  CI run **51073545538** 绿（build + release v0.10.32）；APK **12,945,653 B**，sha256 前 16 位
+  `E3FFD8D85216EC3B`。手机 `pm install -r --user 0` 成功（versionName 0.10.32 / versionCode 70，
+  lastUpdateTime 21:52:23；user0 installed，user96 NOT installed），`files/rules.json` 推 v23 读回 22,932 B；
+  pid 13864，BridgeListener 单代理，prefs `forward_enabled=true` / `record_enabled=true`；
+  界面实拍 `design/screens/0.10.32-oneui9.png` 显示「通知使用权已授权 · 规则 v23（用户规则）」。
+  升级后 `files/notifications.jsonl` mtime 走到 21:53、大小 10,473,377 B，记录仍在继续。
 - 取舍：Play/相册整包跳过也意味着手动 Play 下载、相册导出进度不再上岛（各自原生通知仍在）；
   要「只挡自动更新、保留手动下载」需要按 channel/状态过滤，本轮未做。场景关键词仍可能被聊天里的
   「检票口/高铁」命中，彻底解法是场景 App 白名单，本轮未动。规则仍是**先改 rules.json、不发版也能热推**，

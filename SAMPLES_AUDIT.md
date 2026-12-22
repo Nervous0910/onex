@@ -131,4 +131,9 @@ v23 保留下来的转发：Shizuku 全量加速进度 339、三星应用商店�
 - `_sim_v23.py`：**62 项 PASS**（规则形状、跳过名单、车次/验证码正反例、QQ/DSH 原始误放样本、
   通话分类、真实行程/外卖仍命中、点击兜底静态断言）。`_sim_rules.py` 内置 7 条样例通过。
 - 全量回放：`_audit_v22.py` 读 v23 → 534 条；逐条 diff v22/v23 决策见 `_audit_v23_decisions.jsonl`（本地，不入库）。
-- 规则文件 `app/src/main/assets/rules.json` 与设备 `files/rules.json` 同步 v23；App 版本 `0.10.32 / 70`。
+- 提交 `e6c2aac` → CI run `51073545538` 成功；release v0.10.32（APK 12,945,653 B，sha256 前 16 位
+  `E3FFD8D85216EC3B`）。手机 `pm install -r --user 0` 成功：versionName 0.10.32 / versionCode 70，
+  user0 已装、user96 未装，lastUpdateTime 2026-12-22 21:52:23。
+- 规则文件 `app/src/main/assets/rules.json` 与设备 `files/rules.json` 同步 v23（读回 `"version": 23`，22,932 B）；
+  界面显示「规则 v23（用户规则）」，转发/记录开关均开，BridgeListener 单代理，通知样本 mtime 继续前进。
+  实拍 `design/screens/0.10.32-oneui9.png`。
