@@ -29,7 +29,7 @@
 1. **系统里已有的 Play 通知通道**（`dumpsys notification --noredact`，包 `com.android.vending`）总共 14 个：
    `your-community / security-and-errors / account / leagues-updates / wishlist / updates-completed / open-app-reminders / required / updates-available / play-protect / setup / gaming-streaks-restore / maintenance-v2 / payments-deals-and-recommendations`。
    没有 `download-service-*`、`install-progress`、`install-completed`。
-2. **拆 Play Store 55.1.15 的 APK**（`_scratch/play_vending/base.apk`，仅本地分析未入库）：
+2. **拆 Play Store 55.1.15 的 APK**（临时副本，仅本地分析、已清理未入库）：
    `com.google.android.finsky.downloadservice` 的下载通知服务类 `Lyst.b()` 会**删掉**旧的 5 个 `download-service-*-notification-channel*` 通道，
    然后只创建 `Lytr` 里的 `MAINTENANCE_V2`（`maintenance-v2`）和 `SETUP`（`setup`）；它的通知 builder `Lyst.g()` 用的就是 `Lytr.a` = **maintenance-v2**。
    旧的安装通知路径 `Lapup.r`（"package installing"）同样写 `Lapwn.h` = **maintenance-v2**。
