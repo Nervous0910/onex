@@ -2,6 +2,7 @@ package com.ljf.onex
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,15 +34,17 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
+/** App 规则列表每张卡最多放几个 App；放太多会让一张卡重新变成「整个列表一个大 item」 */
+private const val APP_GROUP_SIZE = 5
 
 /**
  * 一屏放完，不做多页面：状态 → 两个总开关 → 场景 → 各 App 的规则状态 → 底部动作。
@@ -68,6 +71,10 @@ fun MainScreen(
 ) {
     val ox = LocalOneXColors.current
     val background = Brush.verticalGradient(listOf(ox.pageTop, ox.pageMid, ox.pageBottom))
+    // 0.10.28：50 个 App 以前全装在一个 LazyColumn item 里 —— 整段不能回收、一进屏全组合，
+    // 快滑时一块大卡反复绘制就是主要掉帧源。按 5 个一组切成多张懒加载卡，既保留分组白卡
+    // 的样子，又让离开屏幕的组能被 LazyColumn 回收；只在 apps 列表本身变化时重算分组。
+    val appGroups = remember(state.apps) { state.apps.chunked(APP_GROUP_SIZE) }
 
     Box(modifier = Modifier.fillMaxSize().background(background)) {
         Column(
@@ -164,7 +171,7 @@ fun MainScreen(
                                 trailing = "${state.scenes.count { it.on }} / ${state.scenes.size} 已开"
                             )
                         }
-                        items(items = state.scenes, key = { "scene_" + it.id }) { row ->
+                        items(items = state.scenes, key = { "scene_" + it.id }, contentType = { "scene" }) { row ->
                             SceneCard(row = row, onToggle = { onSceneToggle(row.id, !row.on) })
                         }
                     }
@@ -176,8 +183,12 @@ fun MainScreen(
                                 trailing = "${state.apps.count { it.allowed }} / ${state.apps.size}"
                             )
                         }
-                        item(key = "apps_card") {
-                            AppsCard(apps = state.apps, onCycle = onAppCycle)
+                        items(
+                            items = appGroups,
+                            key = { "apps_" + it.first().pkg },
+                            contentType = { "apps_group" }
+                        ) { group ->
+                            AppsCard(apps = group, onCycle = onAppCycle)
                         }
                     }
                 }
@@ -319,8 +330,13 @@ private fun AppsCard(apps: List<AppRow>, onCycle: (String) -> Unit) {
 }
 
 /**
- * 白色大圆角卡：白到略带透明，细白描边 + 很柔和的一圈阴影。
- * 对应 One UI 9 通知面板那种浮在柔和底色上的玻璃卡，但不做实时模糊（没系统壁纸、成本也高）。
+ * 白色大圆角卡：白到略带透明 + 细白描边。
+ *
+ * 0.10.28 性能改动：
+ *   · 去掉每张卡的 `Modifier.shadow(10.dp)`。滚动时每帧每张卡都要走一遍 RenderNode 阴影
+ *     （9 张卡同时可见，600dpi 大卡面积很大），而白卡在柔和渐变底上本身已经能分层；
+ *     One UI 9 的卡片阴影本来就极轻，改为纯 clip + 背景 + 1dp 描边，观感几乎不变。
+ *   · 不再用 Card 的 elevation/Surface 包装，直接 Column 叠三层；少一层组合和语义节点。
  */
 @Composable
 private fun SoftCard(
@@ -329,17 +345,14 @@ private fun SoftCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val ox = LocalOneXColors.current
-    Card(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(10.dp, shape, clip = false, ambientColor = ox.shadow, spotColor = ox.shadow),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = ox.card),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, ox.cardBorder)
-    ) {
-        Column(content = content)
-    }
+            .clip(shape)
+            .background(ox.card)
+            .border(1.dp, ox.cardBorder, shape),
+        content = content
+    )
 }
 
 /**
@@ -356,7 +369,6 @@ private fun OneUISwitch(
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        modifier = Modifier.scale(1.06f),
         colors = SwitchDefaults.colors(
             checkedThumbColor = ox.switchThumb,
             checkedTrackColor = ox.switchOn,
