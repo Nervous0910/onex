@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.32` / versionCode `70`（手机已装 0.10.32，只装主用户；规则 v23） |
+| 当前版本 | `0.10.33` / versionCode `71`（手机已装 0.10.33，只装主用户；规则 v24） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,38 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 规则 v24（2026-12-22 晚）：按通知通道过滤 skipChannels（0.10.33 / 71）
+
+用户：「保留手动 Play 下载、只挡自动更新，给规则引擎加按通知通道过滤的能力」。
+完整说明、证据、用法见 **`CHANNEL_FILTER.md`**。要点：
+
+- **新能力 `skipChannels`**（`rules.json` 顶层字符串数组，条目 `"包名/通道ID"`，精确区分大小写）：
+  `RuleEngine.Rules.skipChannels`，`parse()` 读 `root.stringSet("skipChannels")`；`skipReason(pkg,title,text,channel: String? = null)`
+  在 `skipPackages` 之后、`skipKeywords` 之前检查 `"$pkg/$channel" in r.skipChannels`，命中理由 `跳过通知通道：<channel>`。
+  `BridgeListener` 判定时传 `n.channelId`；`isAllowedByRules` 的 channel 可选（App 汇总页没有具体通道，不参与这层）。
+  旧规则文件缺该字段按空集合处理，不回落内置。
+- **Play 实测：手动与自动同通道，按通道分不开**。本机 Play 55.1.15-34（85511540）：
+  `dumpsys notification` 里 Play 只有 14 个通道，没有 `download-service-*`/`install-progress`；
+  拆 APK：`Lyst.b()` 删除 5 个旧 `download-service-*` 通道，只建 `MAINTENANCE_V2`（`maintenance-v2`）和 `setup`，
+  下载通知 builder `Lyst.g` 用 `Lytr.a`=`maintenance-v2`，旧安装路径 `Lapup.r` 也用 `Lapwn.h`=`maintenance-v2`。
+  真机手动样本 **22:14:11 Google 翻译**（从 Play 点安装，21 MB）：`channel=maintenance-v2 / id=-56862258 /
+  subText=正在下载 / progressMax=10000 / flags=10 / actions=[取消,管理通知]`，与同日 19:44 自动更新样本逐字段同形。
+  测试后 `pm uninstall --user 0 com.google.android.apps.translate` 已清理（User 96 未装 OneX）。
+  给用户三选一，**用户选「保留手动 Play 下载（推荐）」** → v24 把 `com.android.vending` 移出 `skipPackages`：
+  手动恢复上岛（`download` 场景，`click=source`），**自动更新也会恢复上岛**（v23 里 7 天约 118 条）。不是遗漏。
+- **实际启用通道过滤**（比 v23 的整包/关键词更精确）：
+  `skipChannels` = `com.sec.android.gallery3d/QuickDeleteService`（相册移出 skipPackages，只挡删截图进度 11 条，保留其它相册通道）、
+  `moe.shizuku.privileged.api/maxhz_background_v2`（MaxHz 后台自述 3 条）、`moe.shizuku.privileged.api/AdbStartWorker`（启动 Shizuku 2 条）；
+  后两条原 skipKeywords 保留兜底。Shizuku `maxhz_aot_compile` 全量加速 339 条进度不受影响；同名通道在别的包不命中。
+- **验证**：`_sim_v24.py` **79 PASS**（含引擎静态断言、通道命中/不命中、v23 全部 62 项）。回放 21:57 的 28,439 条：
+  v23 534 → **v24 652**（+118 Play）；22:16 含手动样本快照 28,699 条转发 653，Google 翻译行 `forward=true, why=场景:download`。
+  真机：临时注入测试规则 v9024（移除 Karing 整包跳过、`skipChannels:["com.nebula.karing/Karing"]`），三星浏览器打开网页触发流量后
+  `bridge.xml` 读回 `last_result=不转发 · 跳过通知通道：Karing`、`last_pkg=com.nebula.karing`；随后恢复 v24 正式规则，
+  UI 显示「规则 v24（用户规则）」，实拍 `design/screens/0.10.33-oneui9.png`，转发/记录均开、BridgeListener 单代理。
+- 提交 `bef50eb`；CI **51080998205** 绿；release v0.10.33（**12,946,225 B**，sha256 前 16 位 `6B0F9EC8FFB3EF94`）。
+  手机 `pm install -r --user 0` 成功（0.10.33 / 71，22:28:09；user0 installed、user96 未装）；`files/rules.json` 读回 v24
+  （24,154 B，三条 skipChannels，落盘 22:29）。
 
 ### 规则 v23（2026-12-22 晚）：一周通知样本审计（0.10.32 / 70）
 

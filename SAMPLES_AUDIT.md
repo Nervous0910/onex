@@ -137,3 +137,14 @@ v23 保留下来的转发：Shizuku 全量加速进度 339、三星应用商店�
 - 规则文件 `app/src/main/assets/rules.json` 与设备 `files/rules.json` 同步 v23（读回 `"version": 23`，22,932 B）；
   界面显示「规则 v23（用户规则）」，转发/记录开关均开，BridgeListener 单代理，通知样本 mtime 继续前进。
   实拍 `design/screens/0.10.32-oneui9.png`。
+
+## v24 修订（2026-12-22 晚，用户选择后）
+
+- 上文「取舍」里的 Play 整包跳过已按用户选择**撤回**：实测 Play 55.1.15 手动安装与自动更新同为
+  `maintenance-v2` 通道、同 id、同字段，通道分不开；用户选「保留手动 Play 下载」，所以 v24 把
+  `com.android.vending` 移出 `skipPackages`。手动下载恢复上岛，**自动更新也同样恢复上岛**。
+- 相册不再整包跳过：新增规则引擎按通道过滤能力 `skipChannels`，只挡
+  `com.sec.android.gallery3d/QuickDeleteService`（删截图进度）；同一能力还用于
+  `moe.shizuku.privileged.api/maxhz_background_v2` 与 `moe.shizuku.privileged.api/AdbStartWorker`。
+- 回放 21:57 快照 28,439 条：v24 转发 **652 条**（v23 534 + Play 恢复 118）；通道跳过 11+3+2 条。
+- 完整说明、真机证据、用法和验证见 **`CHANNEL_FILTER.md`**；对应 App **0.10.33 / 71**、规则 **v24**。
