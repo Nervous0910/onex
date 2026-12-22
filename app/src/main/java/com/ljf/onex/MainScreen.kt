@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -79,10 +79,16 @@ fun MainScreen(
 ) {
     val ox = LocalOneXColors.current
     val background = Brush.verticalGradient(listOf(ox.pageTop, ox.pageMid, ox.pageBottom))
-    // 0.10.28：50 个 App 以前全装在一个 LazyColumn item 里 —— 整段不能回收、一进屏全组合，
-    // 快滑时一块大卡反复绘制就是主要掉帧源。按 5 个一组切成多张懒加载卡，既保留分组白卡
-    // 的样子，又让离开屏幕的组能被 LazyColumn 回收；只在 apps 列表本身变化时重算分组。
+    // 0.10.31：列表改成「先全部组合、滚动只移动」的普通垂直滚动 Column。
+    //
+    // 为什么不用 LazyColumn（实测证据）：0.10.27 的 50 个 App 全在一个 Lazy item 里，第一次快滑
+    // 撞上组合它时出现 150–200ms 的单帧；0.10.28/0.30 拆成每 5 个 App 一张懒加载卡后，大停顿没了，
+    // 但每次高速抛滑跨过一张新卡，新卡的组合+测量仍然要 20–45ms（gfxinfo 里约每 14–16 帧一次），
+    // 仍然是 6% 左右的掉帧。50 行（PackageIndex 上限也才 200）一次性在进入页面时组合好，
+    // 滚动阶段就只剩布局位置变化与绘制，不再在滑动中做 Composition/Text 测量；卡片仍按 5 个一组。
+    // 代价是首次打开多花一次组合时间（毫秒级），换来高速滑动的确定性平滑。
     val appGroups = remember(state.apps) { state.apps.chunked(APP_GROUP_SIZE) }
+    val listScroll = rememberScrollState()
 
     Box(modifier = Modifier.fillMaxSize().background(background)) {
         Column(
@@ -167,38 +173,32 @@ fun MainScreen(
             if (state.apps.isEmpty() && state.scenes.isEmpty()) {
                 EmptyHint(state.recordOn)
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 4.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(listScroll),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (state.scenes.isNotEmpty()) {
-                        item(key = "scenes_header") {
-                            SectionHeader(
-                                title = "场景",
-                                trailing = "${state.scenes.count { it.on }} / ${state.scenes.size} 已开"
-                            )
-                        }
-                        items(items = state.scenes, key = { "scene_" + it.id }, contentType = { "scene" }) { row ->
+                        SectionHeader(
+                            title = "场景",
+                            trailing = "${state.scenes.count { it.on }} / ${state.scenes.size} 已开"
+                        )
+                        state.scenes.forEach { row ->
                             SceneCard(row = row, onToggle = { onSceneToggle(row.id, !row.on) })
                         }
                     }
                     if (state.apps.isNotEmpty()) {
-                        item(key = "apps_header") {
-                            if (state.scenes.isNotEmpty()) Spacer(Modifier.height(2.dp))
-                            SectionHeader(
-                                title = "各 App 的规则状态",
-                                trailing = "${state.apps.count { it.allowed }} / ${state.apps.size}"
-                            )
-                        }
-                        items(
-                            items = appGroups,
-                            key = { "apps_" + it.first().pkg },
-                            contentType = { "apps_group" }
-                        ) { group ->
+                        if (state.scenes.isNotEmpty()) Spacer(Modifier.height(2.dp))
+                        SectionHeader(
+                            title = "各 App 的规则状态",
+                            trailing = "${state.apps.count { it.allowed }} / ${state.apps.size}"
+                        )
+                        appGroups.forEach { group ->
                             AppsCard(apps = group, onCycle = onAppCycle)
                         }
                     }
+                    Spacer(Modifier.height(4.dp))
                 }
             }
 
