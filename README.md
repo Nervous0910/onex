@@ -1,4 +1,4 @@
-# nowbar-bridge
+# OneX
 
 把普通通知转成 Android 16 的 Live Updates，让它出现在三星 One UI 的实时窗（Now Bar）里。
 

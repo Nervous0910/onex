@@ -82,7 +82,7 @@ fun MainScreen(
 
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                 Text(
-                    text = "onex",
+                    text = "OneX",
                     style = MaterialTheme.typography.headlineSmall,
                     color = ox.textPrimary
                 )
