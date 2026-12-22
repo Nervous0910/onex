@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.25` / versionCode `63`（手机已装 0.10.25，只装主用户；规则仍 v22） |
+| 当前版本 | `0.10.26` / versionCode `64`（手机已装 0.10.26，只装主用户；规则仍 v22） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -117,6 +117,20 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
 
+### 0.10.26（2026-12-22 晚）：启动图标换成大写 X
+
+- 用户要求：「更改图标，改为一个大写的 X，其他样式都遵循原生图标包的 UI」。
+  `ic_launcher_foreground.xml` 从 D「beyond」叠层（半透明框 + 右下白方块）换成**一个白色大写 X**：
+  两条圆头笔划 `M35,35 L73,73 M73,35 L35,73`、线宽 10、圆头（落在 66dp 安全区内，最外角半径约 31.9），
+  下缘加了 15% 透明的轻阴影（Y+1dp）补一点原生图标的立体感；**背景不变**（蓝→浅蓝渐变自适应 squircle）。
+  design/icons 旧的 A/D/E 候选图保留作历史；新预览 `design/icons/onex-X.png`。
+- commit `e822669`，CI run `51055318217` 首次绿；release v0.10.26（APK 12,944,429 B，sha256 前 16 位
+  `43110c4289b14510`），versionName=0.10.26 / versionCode=64。
+- 手机 `pm install -r --user 0` 成功（User0 installed=true，User96 installed=false）；应用抽屉截图确认
+  OneX 现在是**蓝底圆角 squircle + 白色大写 X**，与 One UI 9 原生图标同列
+  （整页 `_oneui9_study/app_drawer_icon.png`；单枚 `design/screens/0.10.26-x-icon.png`）。
+- 模拟 `_sim_v26.py` 47 PASS（更新版本和 X path 断言）。本次只改图标资源和版本号，规则/界面/转发逻辑都没动。
+
 ### Android 17 / One UI 9.0（2026-12-22 大版本更新）：调研 + OneX 0.10.25 迭代
 
 **完整调研、实机截图说明和验证记录在 `ONEUI9.md`（同目录）**；关键结论：
@@ -142,7 +156,7 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   1. **One UI 9 风格 UI 改版**：新增 `OneXTheme.kt`（浅/深两套 `OneXColors` + 字号）；`MainScreen`
      改暖→冷渐变底、白色 26–30dp 大圆角卡/柔光阴影、蓝色无对勾开关、每场景一卡、计数淡蓝胶囊、
      图标+圆点状态行、药丸按钮（导出白玻璃 / 导入蓝主按钮 / 清空浅灰）、App 列表收进分组白卡。
-     新增自适应图标（蓝渐变 + D 叠层矢量；之前 Manifest 没写 icon，是默认图标）。
+     新增自适应图标（蓝渐变；初版是 D 叠层矢量，0.10.26 已按用户要求换成大写 X——见上一节）。
      新截图 `design/screens/0.10.25-oneui9.png`。
   2. **MetricStyle 透传**（`BridgeListener`）：仅 API≥37 且源 `android.template` 以
      `Notification$MetricStyle` 结尾时，透传 `android.metrics`/`criticalIndex`/`template` 到转发通知

@@ -12,6 +12,7 @@
 | 升级前 | Android 16 / API 36 / One UI 8.5 |
 | OneX 升级后 | 0.10.24 / 62 仍在主用户；规则 v22；`forward_enabled=true`；BridgeListener 已绑定；分身用户 96 未装 |
 | 本轮之后 | **0.10.25 / 63**；手机已安装 0.10.25（仅 `--user 0`）；规则仍 v22（不需要改规则） |
+| 图标轮（2026-12-22 晚） | **0.10.26 / 64**：启动图标前景从 D 叠层改为大写 X；手机已安装 |
 
 升级后无线调试的 mDNS 从 `_adb-tls-connect._tcp`（随机端口）变成了 `_adb._tcp 192.168.31.97:5555`，
 `adb connect 192.168.31.97:5555` 后可正常操作；稍后 `_adb-tls-connect._tcp` 也回来，两条 transport 指向同一台。
@@ -101,9 +102,12 @@
   - 开关统一成蓝色胶囊 + 无对勾（`OneUISwitch`），跟随规则时圆点灰色；
   - 底部三个按钮改药丸：导出=白玻璃、导入/绑定=蓝色主按钮、清空=浅灰 soft；
   - 告警卡改暖橙大圆角卡；空状态、`最近一次判断` 文案保留。
-- 新增自适应启动图标：`res/drawable/ic_launcher_bg.xml`（蓝渐变）、`ic_launcher_foreground.xml`
-  （半透明圆角框 + 右下白小方块的叠层），`mipmap-anydpi-v26/ic_launcher.xml`，Manifest 登记
+- 新增自适应启动图标：`res/drawable/ic_launcher_bg.xml`（蓝渐变）、`ic_launcher_foreground.xml`、
+  `mipmap-anydpi-v26/ic_launcher.xml`，Manifest 登记
   `android:icon` / `roundIcon`。之前 Manifest 其实**没写 icon**，是系统默认图标。
+  初版前景是 D「beyond」叠层（半透明圆角框 + 右下白小方块）；**0.10.26 按用户要求改成一个大写 X**：
+  两条圆头白笔划（`M35,35 L73,73 M73,35 L35,73`，线宽 10，圆头）+ 极轻下缘阴影，底仍是蓝渐变
+  squircle（原生图标包样式）。预览 `design/icons/onex-X.png`。
 - 视觉结果截图：`design/screens/0.10.25-oneui9.png`。
 
 ### B. Android 17 `MetricStyle` 透传（`BridgeListener`）
@@ -133,3 +137,10 @@
   BridgeListener 绑定（pid 8247）；启动 App 截图见 `design/screens/0.10.25-oneui9.png`（实际界面文字、
   蓝色开关、圆角卡、按钮都正确）。规则 v22 保留，`forward_enabled=true`。
 - Android 17 / One UI 9 上的 OneX 旧链路（转发、promoted、短文本 chip、锁屏 Now Bar、通知卡）已真机验证。
+
+## 六、0.10.26：图标改为大写 X
+
+- 只改前景矢量 `ic_launcher_foreground.xml` 和 version（64），其余不动。commit `e822669`；
+  CI run `51055318217` 成功；APK 12,944,429 B（sha256 前 16 位 `43110c4289b14510`）。
+- 手机装 0.10.26 后应用抽屉截图：蓝渐变 squircle 上一个居中的大型白色 X，与 One UI 9 原生图标同排显示。
+  单枚截图 `design/screens/0.10.26-x-icon.png`（整页 `_oneui9_study/app_drawer_icon.png`，含其他 App，不入库）。
