@@ -411,7 +411,7 @@ private fun OneUISwitch(
                     center = Offset(size.width / 2f + halfRange * (p * 2f - 1f), size.height / 2f)
                 )
             }
-    }
+    )
 }
 
 @Composable
