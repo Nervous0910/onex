@@ -1,8 +1,7 @@
 package com.ljf.onex
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,8 +40,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -363,9 +367,11 @@ private fun SoftCard(
  * One UI 9 风格的开关：胶囊轨道 + 白圆点，不带对勾图标，颜色用系统蓝。
  * muted=true 时给「跟随规则」用：圆点压成灰色，一眼看出是规则在管而不是手动开。
  *
- * 0.10.28：不再用 Material3 的 Switch（每个有一大串 token/子节点/图层），改成自己画两个 Box：
- * 外层 54×48 可点、内层 54×32 胶囊轨道 + 26 圆点；切换动效用弹簧位移和颜色过渡。
- * 滚动时这些开关只是两个 Box 的绘制，组合和测量都比 M3 Switch 轻很多；点击语义仍走 toggleable。
+ * 0.10.29：不再用 Material3 的 Switch（每个有一大串 token/子节点/图层），也不再用 3 个
+ * animateXxxAsState + 多层 Box（每个开关 3 个动画对象，快滑时每新组合一个卡片都挺贵）。
+ * 现在只有 **一个 Box + 一个 0..1 的弹簧进度**，在 drawBehind 里直接画 54×32 胶囊轨道和
+ * 26dp 白圆点，颜色用 lerp。滚动时组合成本基本等于一个 Box + 一次 draw；切开关仍有
+ * 弹簧位移动效和颜色过渡。点击/读屏语义走 toggleable（Role.Switch）。
  */
 @Composable
 private fun OneUISwitch(
@@ -374,42 +380,37 @@ private fun OneUISwitch(
     muted: Boolean = false
 ) {
     val ox = LocalOneXColors.current
-    val thumbStart = animateDpAsState(
-        targetValue = if (checked) 25.dp else 3.dp,
+    val progress = animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
         label = "switchThumb"
     ).value
-    val trackColor = animateColorAsState(
-        targetValue = if (checked) ox.switchOn else ox.switchOff,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
-        label = "switchTrack"
-    ).value
-    val thumbColor = animateColorAsState(
-        targetValue = if (checked) ox.switchThumb else if (muted) ox.textTertiary else ox.switchThumb,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
-        label = "switchThumbColor"
-    ).value
+    val p = progress.coerceIn(0f, 1f)
+    val trackColor = lerp(ox.switchOff, ox.switchOn, p)
+    val thumbColor = lerp(if (muted) ox.textTertiary else ox.switchThumb, ox.switchThumb, p)
 
     Box(
         modifier = Modifier
             .size(width = 54.dp, height = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 54.dp, height = 32.dp)
-                .background(trackColor, RoundedCornerShape(50))
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = thumbStart)
-                    .size(26.dp)
-                    .background(thumbColor, CircleShape)
-            )
-        }
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .drawBehind {
+                val trackHeight = 32.dp.toPx()
+                val trackTop = (size.height - trackHeight) / 2f
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(0f, trackTop),
+                    size = Size(size.width, trackHeight),
+                    cornerRadius = CornerRadius(trackHeight / 2f)
+                )
+                val radius = 13.dp.toPx()
+                val margin = 3.dp.toPx()
+                val halfRange = size.width / 2f - margin - radius
+                drawCircle(
+                    color = thumbColor,
+                    radius = radius,
+                    center = Offset(size.width / 2f + halfRange * (p * 2f - 1f), size.height / 2f)
+                )
+            }
     }
 }
 
