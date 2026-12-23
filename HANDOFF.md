@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.37` / versionCode `75`（手机已装 0.10.37，只装主用户；规则 v25；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.38` / versionCode `76`（手机已装 0.10.38，只装主用户；规则 v26；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -144,6 +144,38 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   （APK **12,946,813 B**，sha256 前 16 位 `EBF84C918C99A8D9`）；手机 `pm install -r --user 0` 成功
   （0.10.37 / 75，lastUpdateTime 20:19:45；user0 installed、user96 未装）；`files/rules.json` 读回 v25；
   图标设置保持 0；pid 4392；文件持续写入、last_result=跳过包名；实拍 `design/screens/0.10.37-oneui9.png`。
+
+### 微信通话结束后实时窗没自动退卡（0.10.38 / 76，规则 v26，2026-12-23 深夜）
+
+用户 23:28 报「微信通话打完了，实时窗没自动退掉」。23:30 现场：`cmd notification list` 里还有 OneX `id=7988`，extras=`老婆` / `视频通话中` / `shortCriticalText=通话中`；微信通话通知已经没了。
+
+**根因（时间线来自 logcat / dumpsys / bridge.xml / ps）**
+
+1. 这是一次**微信视频通话**：22:14:06 来电 `id=41`（category=call）走 call；接通后 `com.tencent.mm id=40`、`channel=reminder_channel_id`、**category 为空**、text=`视频通话中`。当时 `call.keywords` 只有 语音通话中/正在通话/邀请你语音通话 → 没命中，落到「无场景」的 `auto` 槽（`auto|com.tencent.mm` = **id 7988**，`dumpsys` 里 when=22:33:36）。这是第二处要补的（见下）。
+2. OneX 进程在 **23:07:19** 重启过（`ps -o STIME` pid 25565 = 23:07:19）。`forwardedSlots` 只在内存 → 从 22:33 起的映射丢了。
+3. **23:27:33.799** 微信取消 id=40（`updateCancelEvent key=0|com.tencent.mm|40|null|10369`；`HoneySpace.Listener onNotificationRemoved`）。OneX 的 `onNotificationRemoved(com.tencent.mm,40)` → `cancelIfShowing` 查空表 → 没有可撤的 id；同一时段 logcat 没有 `com.ljf.onex: notify(7988…)`（本来 `cancelForwardedId` 一定会先 notify 同 id 普通通知）→ **不是三星不让撤，是我们没调用撤**。
+4. 23:27:35.291 用户在通知栏手动点了取消（`SID_NOTIFICATION_PANEL EID_QPNE_CANCEL_NOTIFICATION_CLICK` / `notification_cancel … com.ljf.onex,7988`），卡片仍在（`cmd notification list` 23:30 还有 7988，NowBar `Keep showing`）。
+5. 反证：23:34:22 `run-as com.ljf.onex am broadcast --user 0 -n com.ljf.onex/.BridgeActionReceiver -a com.ljf.onex.action.DISMISS_CAPSULE --ei notify_id 7988` → logcat `NotificationManager(25565): com.ljf.onex: notify(7988, … flags=AUTO_CANCEL…)` → 立刻从 `cmd notification list` 消失。**App 自己调用 cancelForwardedId 对 promoted 卡是有效的**。
+
+**修法**
+
+- `BridgeListener.kt`：
+  - `forwardedSlots` 落盘 `shared_prefs/bridge.xml` 的 `forwarded_slots`（JSON：slot/pkg/src/nid/keep），`onCreate` 恢复。
+  - forward / cancelIfShowing / dismissFromUser / cancelForwarded / 自己的卡消失（`onNotificationRemoved` SELF）都同步写回。
+  - `onListenerConnected()` → `reconcileForwardedSlots()`：用 `activeNotifications` 对账——自己的卡已不在只删登记；源通知已不在（且不是 removeOriginal 自清）就撤卡。覆盖「进程死着时源通知已经没了」。
+  - `keepWhenSourceGone`：`removeOriginal && isClearable`（验证码）的源是我们自己清的，对账不能误撤。
+- `assets/rules.json` v26：`call.keywords` 补 `视频通话中`、`邀请你视频通话`（34k 样本只命中这次视频通话 6 条，无聊天误伤）；视频通话进 `call` 槽（id 2021）而不是 auto 7988。
+- 版本 0.10.38 / 76；手机已装（User 0），设备 `files/rules.json` 已换成 v26（sha256 与仓库一致）。
+
+**验证（真机，合成通知）**
+
+- `_sim_v26.py` 129 PASS（v25 的 111 + v26 关键词/持久化/对账独立断言）；`_sim_rules.py` 通过。
+- CI run 51371488505：build success，release `v0.10.38`（APK 12,947,057 B，sha256 前 16 位 EC4CD8EAB7F05373）。
+- 为了造可控的源通知：临时把 `com.android.shell` 移出 skipPackages（测试规则 v9026），`cmd notification post -t 测试通话 onex_probe_tag 正在通话` → 命中 call 场景 → 转发 `id=2871`（`call|com.android.shell`），`bridge.xml` 出现 `forwarded_slots=[{slot:"call|com.android.shell",pkg:"com.android.shell",src:2020,nid:2871,keep:false}]`。
+- **重启后正常撤卡**：`run-as kill -9 16605` → 系统拉起新 pid 17080 → `am force-stop com.android.shell`（撤掉源 2020）→ `onNotificationRemoved` → logcat 看到 NowBar 移除 2871，`cmd notification list` 没有 onex 卡，`forwarded_slots=[]`。
+- **进程死时源消失 → 重连对账**：再转发 2871 → kill -9 17080 并立刻 force-stop shell → 3.8s 后进程还没起（卡 & 登记都在）→ `cmd notification post … wake_probe_tag ping` 唤起新 pid 17423 → `onListenerConnected` 对账 → 23:44:49.262 logcat `NotificationManager(17423): com.ljf.onex: notify(2871, … AUTO_CANCEL…)`、NowBar `onNowBarItemRemoved`，`forwarded_slots=[]`。
+- 清理：恢复正式 v26 规则（sha256 `507da777e509ac703408510168fa70fec6796de990d5ae1bf24ae74fe248baa9`）、`am force-stop com.android.shell` 清掉测试通知、`/data/local/tmp` 本轮临时文件已删、无残留 onex 转发卡。
+- 用户通话这条真实链路本轮没有再次来电可复现；以上证明的是「映射跨重启保留 + 源消失会撤卡」，视频通话关键词的命中用样本回放和 `_sim_v26.py` 验证。
 
 ### One UI 9 胶囊图标：微信通话显示 OneX 蓝 X（0.10.36 / 74，2026-12-23 凌晨）
 
@@ -794,7 +826,7 @@ adb shell 'cmd notification allow_listener    com.ljf.onex/com.ljf.onex.BridgeLi
 adb shell 'settings get secure enabled_notification_listeners'   # 列表里应有我们的组件
 ```
 
-**「胶囊撤不掉」又被实测确认一次**：关掉「转发到实时窗」会走 `cancelForwarded()`（先发一条同 id 普通通知顶替、再 cancel），但 `dumpsys` 里 `channel=nowbar_bridge_forward` 那条**仍然在**。所以测试用的转发要么给个短超时，要么接受它几分钟后自己过期。
+**「胶囊撤不掉」的旧观察（2026-12-13）**：关掉「转发到实时窗」会走 `cancelForwarded()`（先发一条同 id 普通通知顶替、再 cancel），但 `dumpsys` 里 `channel=nowbar_bridge_forward` 那条**仍然在**。→ **2026-12-23 更正**：很可能是换版/重启后内存里的 `forwardedSlots` 丢了、`cancelForwarded()` 只撤了硬编码的 2001；0.10.38 起登记表落盘，且实测 App 自己发同 id 普通通知+cancel 能撤掉 promoted 卡（见上节）。测试用仍建议给短超时兜底。
 
 **几个改设备文件时的坑（都吃过）**：
 
@@ -812,7 +844,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 
 | 限制 | 结论 |
 |---|---|
-| **胶囊撤不掉** | 三星把 promoted ongoing 通知交给 SystemUI 的实时窗容器管，`cancel()`、先发同 id 普通通知顶替、`cmd notification`（根本没有 cancel 子命令）**全部无效**，只有卸载重装或重启能清。现有策略：源通知消失时联动取消 + `setTimeoutAfter(30 分钟)` |
+| **胶囊撤不掉** | 2026-12-23 更正：`cmd notification` 确实没有 cancel 子命令、SystemUI 自己取消也可能留下 `Keep showing` 的僵尸；但 **OneX 自己调用 `cancelForwardedId`（同 id 普通通知顶替 + `nm.cancel`）实测有效**（23:34:22 dismiss 广播撤 7988；0.10.38 两次合成测试自动撤 2871，logcat 都有 `notify(…AUTO_CANCEL…)` + NowBar `onNowBarItemRemoved`）。旧「主动撤销全部无效」多半是 `forwardedSlots` 重启丢失、撤错/没撤到 id。0.10.38 起登记表落盘 + `onListenerConnected` 对账；`setTimeoutAfter` 仍是最后兜底 |
 | **但超时是真的会清掉它**（2026-12-13 实测） | 上面那条「撤不掉」指的是**主动取消**。测试用 7 分钟超时转了一条品红胶囊，7 分钟后 `dumpsys` 里 `channel=nowbar_bridge_forward` 和那个颜色都归零了 —— 所以 `setTimeoutAfter` 是可靠兜底，也是清理测试残留的正道 |
 | 超时时长 | 场景能各自指定 `timeoutMinutes`；**没有场景命中时**仍是写死的 `TIMEOUT_MS`（30 分钟），还没做成全局字段 |
 | 配色 / 点击目标 | 场景已支持（`color`、`click`/`url`）；没场景命中时沿用源通知的颜色与原点击意图。**0.10.18 起对比度保护**：最终颜色相对亮度 >0.30（与白对比 <3:1）时按比例压暗（保色相）直到 ≤0.30 |
