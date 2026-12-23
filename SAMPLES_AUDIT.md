@@ -148,3 +148,10 @@ v23 保留下来的转发：Shizuku 全量加速进度 339、三星应用商店�
   `moe.shizuku.privileged.api/maxhz_background_v2` 与 `moe.shizuku.privileged.api/AdbStartWorker`。
 - 回放 21:57 快照 28,439 条：v24 转发 **652 条**（v23 534 + Play 恢复 118）；通道跳过 11+3+2 条。
 - 完整说明、真机证据、用法和验证见 **`CHANNEL_FILTER.md`**；对应 App **0.10.33 / 71**、规则 **v24**。
+
+## 第二轮（2026-12-23 晚，0.10.37 / 75，规则 v25）
+
+拉取到 12-23 20:04 共 33,214 条；新时段 4,494 条。发现 Telegram 英文登录码
+`Telegram:Login code: 590948...` 2 条被旧规则拒绝，v25 扩充英文 code 词表与 `code is` 语序并加入
+「码至少一位数字」的防误判。同轮还做了 OneX 本体审计（热路径提前跳过、重复判定不写 prefs、
+PackageIndex 裁剪/清空修复、图标缓存上限、label 复用等）。完整记录见 **`ROUND2_REVIEW.md`**。

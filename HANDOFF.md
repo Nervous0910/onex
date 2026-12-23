@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.36` / versionCode `74`（手机已装 0.10.36，只装主用户；规则 v24；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.37` / versionCode `75`（手机已装 0.10.37，只装主用户；规则 v25；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,34 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第二轮样本审计 + 本体优化（0.10.37 / 75，规则 v25，2026-12-23 晚）
+
+用户「分析通知样本，优化规则 / 软件本体同样检查优化」。完整记录 **`ROUND2_REVIEW.md`**。
+
+- 样本 **33,214 条**（12-15 23:14 → 12-23 20:04），新时段 12-22 22:17 后 **4,494 条**。
+- **规则 v25**：新时段真漏网 = Telegram 英文登录码 2 条
+  `Telegram:Login code: 590948...`（旧 v24 只认中文码词/otp/verification code/security code/passcode，
+  大小写敏感且不认 `code is 123456`）。全局 valuePatterns[0] + code 场景 value/shortText[0] 扩为大小写不敏感的
+  `login/log-in/sign-in/access/one-time/authentication/confirmation/verification/security + code` 和 passcode；
+  支持 `code is 123456`、码至少一位数字（`is required` 不误当码）。回放 676→**678**，逐条 diff 只这 2 条改转发；
+  短文本 `590948`。新时段 23 条转发里 17 条是 22 号自己测 Play Google 翻译下载，不是噪声；QQ C4 等仍不误放。
+- **本体检查优化**：
+  1. `BridgeListener.onNotificationPosted` 热路径：先做手动关/规则跳过（包名/通道/关键词）/媒体/系统电话，
+     命中即 remember + cancelIfShowing + return；跳过 App 不再每条取 `activeNotifications`
+     （原先 pkgHasPromotedNotification 在 skipReason 之前）或跑 7 组场景正则；转发关键词在 scene 命中或
+     手动强制开时不扫；record() 对被 `RuleEngine.isHardSkipped` 的包/通道不再算 stage。
+     样本里 31,105/33,214（93.7%）是跳过包名，Karing 占 23,118。
+  2. `rememberDecision`：同包+同理由 60s 内的重复判定直接 return，不再每次重写整个 bridge.xml
+     （旧版历史去重但 last_ts 仍每次 apply）。
+  3. `PackageIndex`：内存 map 同步裁到 200、entries take(200)、flush 只在 dirty>0 时写、写失败不清 dirty、
+     新增 clear(ctx)；「清空记录与统计」现在同时清 App 列表、last_result/last_pkg/title/ts、decision_history。
+  4. 图标 Bitmap 缓存 `iconCache` 上限 200 清空；MainStore label 复用 ApplicationInfo（每 App 少一次 binder）；
+     MainActivity 去掉重复的 LaunchedEffect refresh。
+- 验证：`_sim_v25.py` **111 PASS**；提交 `5d793a0`；CI **51329913930** 绿；release v0.10.37
+  （APK **12,946,813 B**，sha256 前 16 位 `EBF84C918C99A8D9`）；手机 `pm install -r --user 0` 成功
+  （0.10.37 / 75，lastUpdateTime 20:19:45；user0 installed、user96 未装）；`files/rules.json` 读回 v25；
+  图标设置保持 0；pid 4392；文件持续写入、last_result=跳过包名；实拍 `design/screens/0.10.37-oneui9.png`。
 
 ### One UI 9 胶囊图标：微信通话显示 OneX 蓝 X（0.10.36 / 74，2026-12-23 凌晨）
 
