@@ -387,6 +387,17 @@ object RuleEngine {
     }
 
     /**
+     * 不做正文匹配就能确定的硬排除：整包跳过，或当前通知通道被跳过。
+     * 采样记录用它决定还要不要算场景阶段——被硬排除的通知永远不会上岛，阶段没有用处，
+     * 也省得每个高频通知（Karing 等）在 record() 里再跑一遍全部场景正则。
+     */
+    fun isHardSkipped(pkg: String, channel: String? = null): Boolean {
+        val r = rules ?: return false
+        if (pkg in r.skipPackages) return true
+        return !channel.isNullOrEmpty() && "$pkg/$channel" in r.skipChannels
+    }
+
+    /**
      * 命中 forwardKeywords 的那个词；没命中返回 null。
      *
      * 2026-12-14 起这条路很重要：**白名单（forwardPackages）不再是「无条件放行」**。

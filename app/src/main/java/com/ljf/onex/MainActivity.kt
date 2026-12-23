@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
@@ -42,10 +41,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             OneXTheme {
                 val state by MainStore.state.collectAsState()
-
-                LaunchedEffect(Unit) {
-                    MainStore.refresh(this@MainActivity)
-                }
 
                 // 选一个外部规则文件绑定下来，之后改那个文件切回来就生效
                 val importLauncher = rememberLauncherForActivityResult(

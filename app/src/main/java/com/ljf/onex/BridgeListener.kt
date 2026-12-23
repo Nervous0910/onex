@@ -87,19 +87,6 @@ class BridgeListener : NotificationListenerService() {
             return
         }
 
-        // 同一个 App 已经有别的「实时窗」通知时，也不再接管它的其他通知。
-        //
-        // 为什么需要这条（2026-12-13 Komi Store 下载实测）：那个 App 同时有两条通知，
-        // 一条是它自己 promoted 的实时窗，另一条是普通的下载进度通知、**没带 PROMOTED_ONGOING**。
-        // 后一条被我们当成「带进度」转发了，结果同一件事在实时窗里出现两张卡。
-        // 判断依据是「这个包现在有没有活跃的 promoted 通知」，不靠时序 —— 上面的
-        // isPromotedOngoing() 只能看单条，够不到这种「同包另一条」的情况。
-        if (pkgHasPromotedNotification(pkg, sbnObj.id)) {
-            rememberDecision(prefs, pkg, title, RuleEngine.Decision(false, "这个 App 自己已经在用实时窗，不接管"))
-            cancelIfShowing(pkg, sbnObj.id)
-            return
-        }
-
         // 每个 App 的手动开关优先于规则：存在这个键就以它为准
         val override = if (prefs.contains(OVERRIDE_PREFIX + pkg)) {
             prefs.getBoolean(OVERRIDE_PREFIX + pkg, true)
@@ -113,34 +100,57 @@ class BridgeListener : NotificationListenerService() {
         // 白名单让京东的评价提醒、微信的「老婆：嗯」都上过岛，那是同一个毛病。
         // 现在所有 App 一视同仁 —— 命中场景 / 命中 forwardKeywords / 通过语义闸，三者之一才上。
         // 语义闸仍然是必要条件式的那套：进行中（常驻/进度/通话导航等类别）或高价值单条。
+        // 0.10.37：先做便宜的硬排除（手动关 / 跳过包名、通道、关键词 / 媒体 / 系统电话），
+        // 再查 activeNotifications 和跑场景正则。Karing（每秒刷新）、B 站、时钟这些跳过的 App
+        // 不再每条通知都去 binder 取 activeNotifications、跑 7 组场景正则和转发关键词。
         RuleEngine.ensureLoaded(this)
-        val keywordHit = RuleEngine.forwardKeywordHit(title, text)
+        val manualOff = override == false
+        val skip = if (manualOff) null else RuleEngine.skipReason(pkg, title, text, n.channelId)
+        val earlyReason = when {
+            manualOff -> "手动关闭"
+            skip != null -> skip
+            isMediaNotification(n) -> "媒体播放：系统面板已有原生实时窗，不接管"
+            isNativeCallNotification(pkg, n) -> "通话：系统自带实时窗，不接管"
+            else -> null
+        }
+        if (earlyReason != null) {
+            rememberDecision(prefs, pkg, title, RuleEngine.Decision(false, earlyReason))
+            // 这条如果之前转发过（规则改黑、手动关掉、变为媒体等），把旧卡收掉
+            cancelIfShowing(pkg, sbnObj.id)
+            return
+        }
 
-        // 场景先算一次：它既决定「要不要上岛」，也决定「上了岛长什么样」
-        // （配色 / 超时 / 胶囊短文本 / 点击去向）。规则排除仍然排在它前面，
-        // 所以你在 rules.json 里显式拉黑的 App 不会被某个场景捞回来。
+        // 同一个 App 已经有别的「实时窗」通知时，也不再接管它的其他通知。
+        //
+        // 为什么需要这条（2026-12-13 Komi Store 下载实测）：那个 App 同时有两条通知，
+        // 一条是它自己 promoted 的实时窗，另一条是普通的下载进度通知、**没带 PROMOTED_ONGOING**。
+        // 后一条被我们当成「带进度」转发了，结果同一件事在实时窗里出现两张卡。
+        // 判断依据是「这个包现在有没有活跃的 promoted 通知」，不靠时序 —— 上面的
+        // isPromotedOngoing() 只能看单条，够不到这种「同包另一条」的情况。
+        // 这个查询要跨进程取 activeNotifications，所以放到所有便宜的排除之后。
+        if (pkgHasPromotedNotification(pkg, sbnObj.id)) {
+            rememberDecision(prefs, pkg, title, RuleEngine.Decision(false, "这个 App 自己已经在用实时窗，不接管"))
+            cancelIfShowing(pkg, sbnObj.id)
+            return
+        }
+
+        // 场景只算一次：既决定「要不要上岛」，也决定「上了岛长什么样」
+        // （配色 / 超时 / 胶囊短文本 / 点击去向）。能走到这里的一定没被规则排除。
         val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
         val scene = RuleEngine.matchEnabledScene(
             this, pkg, title, text, n.category, progressMax > 0 || indeterminate, ongoing
         )
+        // 场景已经命中，或者手动强制开启时，结果已定，不必再扫一遍转发关键词。
+        val keywordHit = if (scene == null && override != true) RuleEngine.forwardKeywordHit(title, text) else null
 
         val decision = when {
-            override == false -> RuleEngine.Decision(false, "手动关闭")
-            else -> {
-                val skip = RuleEngine.skipReason(pkg, title, text, n.channelId)
-                when {
-                    skip != null -> RuleEngine.Decision(false, skip)
-                    isMediaNotification(n) -> RuleEngine.Decision(false, "媒体播放：系统面板已有原生实时窗，不接管")
-                    isNativeCallNotification(pkg, n) -> RuleEngine.Decision(false, "通话：系统自带实时窗，不接管")
-                    scene != null -> RuleEngine.Decision(true, "场景：" + scene.name)
-                    override == true -> RuleEngine.Decision(true, "手动开启")
-                    keywordHit != null -> RuleEngine.Decision(true, "转发关键词：" + keywordHit)
-                    isPromotable(n, title, text) -> RuleEngine.Decision(true, "自动：进行中或高价值信息")
-                    else -> RuleEngine.Decision(false, "不是进行中、也不是高价值信息")
-                }
-            }
+            scene != null -> RuleEngine.Decision(true, "场景：" + scene.name)
+            override == true -> RuleEngine.Decision(true, "手动开启")
+            keywordHit != null -> RuleEngine.Decision(true, "转发关键词：" + keywordHit)
+            isPromotable(n, title, text) -> RuleEngine.Decision(true, "自动：进行中或高价值信息")
+            else -> RuleEngine.Decision(false, "不是进行中、也不是高价值信息")
         }
         rememberDecision(prefs, pkg, title, decision)
         // 决定不再转发、而我们当前显示的正是这一条 → 把旧卡撤掉，别让它停在过期状态
@@ -288,20 +298,21 @@ class BridgeListener : NotificationListenerService() {
         //   · 不能只跟上一条比：Karing 和其他 App 交错到达（karing、incallui、karing），
         //     中间插一条别人的，Karing 就又进来了（0.10.2 实测仍然刷屏）
         // 所以扫**整个环**：任意位置只要有同包同理由且 60 秒内的，就不追加。
+        // 0.10.37：重复判定直接返回，不再重写 SharedPreferences——以前虽然历史不追加，
+        // 但 last_ts / last_result 每次仍 apply，Karing 这种高频 App 会让整个 bridge.xml
+        // 反复走一遍异步落盘。界面只读 last_result，不需要为同一个结果每秒刷新时间戳。
         val now = System.currentTimeMillis()
         val line = now.toString() + "|" + pkg + "|" + title.take(24) + "|" + decision.reason
-        val lines = prefs.getString(KEY_HISTORY, "").orEmpty().split("\n").filter { it.isNotBlank() }
+        val oldHistory = prefs.getString(KEY_HISTORY, "").orEmpty()
+        val lines = oldHistory.split("\n").filter { it.isNotBlank() }
         val recentSame = lines.any { l ->
             val parts = l.split("|")
             parts.getOrNull(1).orEmpty() == pkg &&
                 parts.lastOrNull().orEmpty() == decision.reason &&
                 now - (parts.firstOrNull()?.toLongOrNull() ?: 0L) < 60_000L
         }
-        val history = if (recentSame) {
-            prefs.getString(KEY_HISTORY, "").orEmpty()
-        } else {
-            (lines + line).takeLast(40).joinToString("\n")
-        }
+        if (recentSame) return
+        val history = (lines + line).takeLast(40).joinToString("\n")
 
         prefs.edit()
             .putString(KEY_LAST_PKG, pkg)
@@ -366,12 +377,16 @@ class BridgeListener : NotificationListenerService() {
         // A4 阶段模型：记下这条通知的场景阶段（index/count）——审计/调参用
         runCatching {
             RuleEngine.ensureLoaded(this)
-            val pm = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
-            val ong = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
-            val sc = RuleEngine.matchEnabledScene(this, sbn.packageName ?: "", title, text, n.category, pm > 0, ong)
-            sc?.stageOf(title, text)?.let { st ->
-                json.put("stageIndex", st.index)
-                json.put("stageCount", st.count)
+            val recordPkg = sbn.packageName ?: ""
+            // 整包跳过 / 通道跳过永远不会上岛，没必要为它再跑一遍全部场景正则（Karing 每天数万条）
+            if (!RuleEngine.isHardSkipped(recordPkg, n.channelId)) {
+                val pm = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+                val ong = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
+                val sc = RuleEngine.matchEnabledScene(this, recordPkg, title, text, n.category, pm > 0, ong)
+                sc?.stageOf(title, text)?.let { st ->
+                    json.put("stageIndex", st.index)
+                    json.put("stageCount", st.count)
+                }
             }
         }
         val actionsArr = JSONArray()
@@ -406,6 +421,7 @@ class BridgeListener : NotificationListenerService() {
         const val KEY_HISTORY = "decision_history"
         const val LOG_NAME = "notifications.jsonl"
         const val RECORD_WINDOW_MS = 60_000L
+        private const val ICON_CACHE_MAX = 200
         const val TIMEOUT_MS = 30 * 60 * 1000L
         /** B2：自己 cancel 源通知后，等回调 onNotificationRemoved 的最长认领时间 */
         const val SELF_CANCEL_TTL_MS = 10_000L
@@ -635,7 +651,11 @@ class BridgeListener : NotificationListenerService() {
             d.draw(canvas)
             Icon.createWithBitmap(circleOf(bmp))
         }.getOrNull()
-        synchronized(iconCache) { iconCache[pkg] = result }
+        synchronized(iconCache) {
+            // 防长期运行后无限缓存：超过 200 个 App 图标就清空重来（只影响下一次取图的几十微秒）
+            if (iconCache.size >= ICON_CACHE_MAX && !iconCache.containsKey(pkg)) iconCache.clear()
+            iconCache[pkg] = result
+        }
         return result
     }
 

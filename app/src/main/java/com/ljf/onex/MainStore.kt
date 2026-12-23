@@ -3,6 +3,7 @@ package com.ljf.onex
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -98,7 +99,8 @@ object MainStore {
         val rows = PackageIndex.entries(app).mapNotNull { e ->
             // 包已经被卸载：查不到应用信息就跳过，并顺手从索引里删掉，
             // 否则界面上会一直留着一个显示成包名的死条目
-            if (runCatching { pm.getApplicationInfo(e.pkg, 0) }.isFailure) {
+            val info = runCatching { pm.getApplicationInfo(e.pkg, 0) }.getOrNull()
+            if (info == null) {
                 PackageIndex.remove(app, e.pkg)
                 return@mapNotNull null
             }
@@ -115,7 +117,8 @@ object MainStore {
             }
             AppRow(
                 pkg = e.pkg,
-                label = labelOf(pm, e.pkg),
+                // 同一次 refresh 里已经拿到 ApplicationInfo，别为 label 再 binder 查第二遍
+                label = labelOf(pm, e.pkg, info),
                 lastTitle = e.title,
                 lastTs = e.ts,
                 count = e.count,
@@ -198,9 +201,20 @@ object MainStore {
     }
 
     fun clearLog(ctx: Context) {
-        runCatching { BridgeListener.logFileOf(ctx).delete() }
+        val app = ctx.applicationContext
+        runCatching { BridgeListener.logFileOf(app).delete() }
         // 命中统计和通知样本是两回事，但都是「记录」，一起清掉才符合按钮的名字
-        SceneStats.clear(ctx)
+        SceneStats.clear(app)
+        // 各 App 的「见过/最近标题/条数」也来自通知记录；以前清空后这些还留在界面和 packages.json
+        PackageIndex.clear(app)
+        // 最近一次判定同样属于记录，一并清掉，底部不再留旧结果
+        prefs(app).edit()
+            .remove(BridgeListener.KEY_LAST_PKG)
+            .remove(BridgeListener.KEY_LAST_TITLE)
+            .remove(BridgeListener.KEY_LAST_RESULT)
+            .remove(BridgeListener.KEY_LAST_TS)
+            .remove(BridgeListener.KEY_HISTORY)
+            .apply()
         refresh(ctx)
     }
 
@@ -331,8 +345,8 @@ object MainStore {
     private fun prefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences(BridgeListener.PREFS, Context.MODE_PRIVATE)
 
-    private fun labelOf(pm: PackageManager, pkg: String): String = runCatching {
-        val info = pm.getApplicationInfo(pkg, 0)
+    private fun labelOf(pm: PackageManager, pkg: String, known: ApplicationInfo? = null): String = runCatching {
+        val info = known ?: pm.getApplicationInfo(pkg, 0)
         pm.getApplicationLabel(info).toString()
     }.getOrDefault(pkg)
 

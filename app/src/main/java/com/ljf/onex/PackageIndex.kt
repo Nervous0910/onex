@@ -45,6 +45,7 @@ object PackageIndex {
                     count = o.optInt("count")
                 )
             }
+            trimLocked()
         }
     }
 
@@ -53,6 +54,8 @@ object PackageIndex {
         load(ctx)
         val old = map[pkg]
         map[pkg] = Entry(pkg, title.take(60), System.currentTimeMillis(), (old?.count ?: 0) + 1)
+        // 以前只在写盘时 take(200)，内存里的 map 和界面 entries() 没上限；现在内存也同步裁剪
+        trimLocked()
         dirty++
         if (dirty >= FLUSH_EVERY) flushLocked(ctx)
     }
@@ -60,7 +63,7 @@ object PackageIndex {
     @Synchronized
     fun flush(ctx: Context) {
         load(ctx)
-        flushLocked(ctx)
+        if (dirty > 0) flushLocked(ctx)
     }
 
     /** 包被卸载了就把它从索引里删掉，否则界面会显示成包名 */
@@ -71,6 +74,21 @@ object PackageIndex {
             dirty++
             if (dirty >= FLUSH_EVERY) flushLocked(ctx)
         }
+    }
+
+    /** 「清空记录与统计」：已见过的 App 列表也属于记录，一起清掉 */
+    @Synchronized
+    fun clear(ctx: Context) {
+        load(ctx)
+        map.clear()
+        dirty = 0
+        runCatching { fileOf(ctx).delete() }
+    }
+
+    private fun trimLocked() {
+        if (map.size <= MAX_ENTRIES) return
+        val victims = map.values.sortedBy { it.ts }.take(map.size - MAX_ENTRIES)
+        for (e in victims) map.remove(e.pkg)
     }
 
     private fun flushLocked(ctx: Context) {
@@ -84,14 +102,14 @@ object PackageIndex {
                     .put("count", e.count)
             )
         }
-        runCatching { fileOf(ctx).writeText(arr.toString()) }
-        dirty = 0
+        // 写失败时保留 dirty，下一次 record / 界面刷新会再试，别把未落盘的数据当已保存
+        if (runCatching { fileOf(ctx).writeText(arr.toString()) }.isSuccess) dirty = 0
     }
 
     /** 按最近活跃倒序 */
     @Synchronized
     fun entries(ctx: Context): List<Entry> {
         load(ctx)
-        return map.values.sortedByDescending { it.ts }
+        return map.values.sortedByDescending { it.ts }.take(MAX_ENTRIES)
     }
 }

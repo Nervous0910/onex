@@ -1,5 +1,5 @@
 {
-  "version": 24,
+  "version": 25,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -89,7 +89,7 @@
   ],
   "note2": "valuePatterns：命中就当「值得一眼看到」的信息，即使它不是常驻通知。这是和「进行中」并列的第二层判据。",
   "valuePatterns": [
-    "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b|verification\\s*code|security\\s*code|passcode)[^\\dA-Za-z\\n]{0,18}([A-Za-z0-9]{4,8})(?![A-Za-z0-9])",
+    "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b|(?i:(?:login|log[- ]?in|sign[- ]?in|access|one[- ]?time|authentication|confirmation|verification|security)\\s*code|passcode))(?:\\s+is\\b)?[^\\dA-Za-z\\n]{0,18}(?=[A-Za-z0-9]*\\d)([A-Za-z0-9]{4,8})(?![A-Za-z0-9])",
     "(?<![A-Za-z0-9])([A-Za-z0-9]{4,8})\\s*(?:为|是|作为)\\s*(?:您|你)?的?[^。\\n]{0,14}?(?:验证码|校验码|动态码|动态密码|登录码|确认码|授权码|安全码|交易码|随机码)",
     "(?:取件码|提货码|取货码|凭码|密码)[^A-Za-z0-9\\n]{0,10}([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,5}){1,3}|[A-Za-z]?\\d{4,8})(?![A-Za-z0-9])",
     "(?:取餐码|取餐号|取单号|单号|凭号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})(?![A-Za-z0-9])",
@@ -120,13 +120,13 @@
       "name": "验证码 / 取件码",
       "on": true,
       "valuePatterns": [
-        "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b|verification\\s*code|security\\s*code|passcode)[^\\dA-Za-z\\n]{0,18}([A-Za-z0-9]{4,8})(?![A-Za-z0-9])",
+        "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b|(?i:(?:login|log[- ]?in|sign[- ]?in|access|one[- ]?time|authentication|confirmation|verification|security)\\s*code|passcode))(?:\\s+is\\b)?[^\\dA-Za-z\\n]{0,18}(?=[A-Za-z0-9]*\\d)([A-Za-z0-9]{4,8})(?![A-Za-z0-9])",
         "(?:取件码|提货码|取货码|凭码|密码)[^A-Za-z0-9\\n]{0,10}([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,5}){1,3}|[A-Za-z]?\\d{4,8})(?![A-Za-z0-9])",
         "(?:取餐码|取餐号|取单号|单号|凭号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})(?![A-Za-z0-9])",
         "(?<![A-Za-z0-9])([A-Za-z0-9]{4,8})\\s*(?:为|是|作为)\\s*(?:您|你)?的?[^。\\n]{0,14}?(?:验证码|校验码|动态码|动态密码|登录码|确认码|授权码|安全码|交易码|随机码)"
       ],
       "shortTextPatterns": [
-        "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b)[^\\dA-Za-z\\n]{0,18}([A-Za-z0-9]{4,8})",
+        "(?:验证码|校验码|动态码|动态密码|安全码|短信口令|登录码|确认码|授权码|交易码|随机码|\\botp\\b|\\bOTP\\b|(?i:(?:login|log[- ]?in|sign[- ]?in|access|one[- ]?time|authentication|confirmation|verification|security)\\s*code|passcode))(?:\\s+is\\b)?[^\\dA-Za-z\\n]{0,18}(?=[A-Za-z0-9]*\\d)([A-Za-z0-9]{4,8})",
         "(?:取件码|提货码|取货码)[^A-Za-z0-9\\n]{0,10}([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,5}){1,3}|[A-Za-z]?\\d{4,8})",
         "(?:取餐码|取餐号|取单号|取茶号)[^A-Za-z0-9\\n]{0,8}([A-Za-z]{0,2}\\d{2,6})",
         "(?<![A-Za-z0-9])([A-Za-z0-9]{4,8})\\s*(?:为|是|作为)\\s*(?:您|你)?的?[^。\\n]{0,14}?(?:验证码|校验码|动态码|动态密码|登录码|确认码|授权码|安全码|交易码|随机码)"
@@ -344,5 +344,6 @@
     "moe.shizuku.privileged.api/maxhz_background_v2",
     "moe.shizuku.privileged.api/AdbStartWorker"
   ],
-  "note23": "v24（2026-12-22 晚）：规则引擎新增按通知通道过滤 skipChannels（条目格式 包名/通道ID；通道 ID 只在包内唯一，必须带包名；在 skipPackages 之后、skipKeywords 之前生效，命中理由「跳过通知通道：…」；界面按 App 汇总时没有具体通知通道，不参与这一层）。\nPlay：实测本机 Play 商店 55.1.15，自动更新与手动安装（22:14:11 Google 翻译）都是 channel=maintenance-v2 / id=-56862258 / 正在下载 / 取消+管理通知 / 同一套进度字段，通道无法区分手动与自动。按用户选择「保留手动 Play 下载」，把 com.android.vending 移出 skipPackages（手动恢复上岛，自动更新也会恢复上岛）。\n已改用通道过滤的噪声：com.sec.android.gallery3d/QuickDeleteService（删截图进度，从整包跳过改为只挡该通道，保留相册其它通知）、moe.shizuku.privileged.api/maxhz_background_v2（MaxHz 后台自述）、moe.shizuku.privileged.api/AdbStartWorker（正在启动 Shizuku）；后两条原 skipKeywords 仍保留作兜底。"
+  "note23": "v24（2026-12-22 晚）：规则引擎新增按通知通道过滤 skipChannels（条目格式 包名/通道ID；通道 ID 只在包内唯一，必须带包名；在 skipPackages 之后、skipKeywords 之前生效，命中理由「跳过通知通道：…」；界面按 App 汇总时没有具体通知通道，不参与这一层）。\nPlay：实测本机 Play 商店 55.1.15，自动更新与手动安装（22:14:11 Google 翻译）都是 channel=maintenance-v2 / id=-56862258 / 正在下载 / 取消+管理通知 / 同一套进度字段，通道无法区分手动与自动。按用户选择「保留手动 Play 下载」，把 com.android.vending 移出 skipPackages（手动恢复上岛，自动更新也会恢复上岛）。\n已改用通道过滤的噪声：com.sec.android.gallery3d/QuickDeleteService（删截图进度，从整包跳过改为只挡该通道，保留相册其它通知）、moe.shizuku.privileged.api/maxhz_background_v2（MaxHz 后台自述）、moe.shizuku.privileged.api/AdbStartWorker（正在启动 Shizuku）；后两条原 skipKeywords 仍保留作兜底。",
+  "note24": "v25（2026-12-23 晚，第二轮样本审计）：新时段 4,494 条（12-22 22:17 → 12-23 20:04）中，Telegram 的英文登录码「Telegram:Login code: 590948. Do not give this code...」被旧规则拒绝（旧 OTP 只识别中文验证码词、otp/OTP、verification code/security code/passcode，且大小写敏感）。全局 valuePatterns[0] 与 code 场景 valuePatterns[0] / shortTextPatterns[0] 的英文码词扩为大小写不敏感：login / log-in / sign-in / access / one-time / authentication / confirmation / verification / security + code 及 passcode；并允许英文「code is 123456」的 is 连接、码至少含一位数字（避免把 is required 这种说明词当码）。实测命中并短文本抽到 590948，中文验证码两条及英文其它写法仍正常；Your verification code is 123456 也能抽到。另：本时段 23 条会转发里 17 条是我们自己测试 Google 翻译的手动下载，非日常噪声；QQ「C4 shielding」等仍被正确拒绝。"
 }
