@@ -37,12 +37,25 @@ class BridgeListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        // 转发槽登记表必须能跨进程重启：实时窗卡片活得比 OneX 进程久是常态
+        // （进程被系统回收/冻结后再被新通知唤起），内存里的表一丢就再也认不出该撤哪张卡。
+        restoreForwardedSlots(this)
         instance = this
     }
 
     override fun onDestroy() {
         if (instance === this) instance = null
         super.onDestroy()
+    }
+
+    /**
+     * 监听重新绑定（进程刚被拉起、系统重连）时做一次对账：
+     * 登记表里还记着、但源通知已经不在的槽——说明它消失时我们不在/没收到回调——
+     * 立刻把对应的转发卡撤掉，别让旧卡一直挂在实时窗里。
+     */
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        reconcileForwardedSlots()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -187,7 +200,11 @@ class BridgeListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val obj = sbn ?: return
         val pkg = obj.packageName ?: return
-        if (pkg == SELF_PKG) return
+        if (pkg == SELF_PKG) {
+            // 自己的转发卡消失（超时/被点掉/被系统清掉）：把对应槽的登记也删掉
+            forgetSlotByNotifyId(applicationContext, obj.id)
+            return
+        }
         clearUserDismissed(pkg, obj.id)
         // B2：这条源通知如果是我们自己为了「清原通知」而 cancel 的，胶囊要留着
         if (isSelfCancelled(obj.key)) return
@@ -331,14 +348,17 @@ class BridgeListener : NotificationListenerService() {
     private fun cancelIfShowing(pkg: String, id: Int) {
         val toCancel = ArrayList<Int>()
         synchronized(forwardedSlots) {
+            var changed = false
             val it = forwardedSlots.entries.iterator()
             while (it.hasNext()) {
                 val slot = it.next().value
                 if (slot.pkg == pkg && slot.srcId == id) {
                     toCancel.add(slot.notifyId)
                     it.remove()
+                    changed = true
                 }
             }
+            if (changed) persistForwardedSlotsLocked(applicationContext)
         }
         for (nid in toCancel) runCatching { cancelForwardedId(this, nid) }
     }
@@ -419,6 +439,8 @@ class BridgeListener : NotificationListenerService() {
         const val KEY_LAST_RESULT = "last_result"
         const val KEY_LAST_TS = "last_ts"
         const val KEY_HISTORY = "decision_history"
+        /** 转发槽登记表（JSON），跨进程重启保留 */
+        const val KEY_SLOTS = "forwarded_slots"
         const val LOG_NAME = "notifications.jsonl"
         const val RECORD_WINDOW_MS = 60_000L
         private const val ICON_CACHE_MAX = 200
@@ -483,10 +505,78 @@ class BridgeListener : NotificationListenerService() {
          * 现在每个槽有稳定 id（notifyIdOf），不同场景/不同 App 的卡可以同时在实时窗里；
          * 同一个槽的新状态仍然覆盖旧卡（同一 id 覆盖）。
          */
-        private class ForwardedSlot(val pkg: String, val srcId: Int, val notifyId: Int)
+        private class ForwardedSlot(
+            val pkg: String,
+            val srcId: Int,
+            val notifyId: Int,
+            /**
+             * true = 源通知本来就是我们自己为了 removeOriginal 清掉的，源不在是预期状态；
+             * 重连对账时不能把它当僵尸撤掉（验证码这类卡片要留着，靠 setTimeoutAfter 到期）。
+             */
+            val keepWhenSourceGone: Boolean = false
+        )
 
         /** slotKey -> 最近一次转发 */
         private val forwardedSlots = HashMap<String, ForwardedSlot>()
+
+        /**
+         * 把转发槽登记表写进 SharedPreferences，供进程重启后恢复。
+         * 只保存「哪张卡对应哪条源通知」的映射，不保存卡片内容；调用方必须一直持有 forwardedSlots 的锁。
+         */
+        private fun persistForwardedSlotsLocked(ctx: Context) {
+            runCatching {
+                val arr = JSONArray()
+                for ((slotKey, slot) in forwardedSlots) {
+                    val o = JSONObject()
+                    o.put("slot", slotKey)
+                    o.put("pkg", slot.pkg)
+                    o.put("src", slot.srcId)
+                    o.put("nid", slot.notifyId)
+                    o.put("keep", slot.keepWhenSourceGone)
+                    arr.put(o)
+                }
+                ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_SLOTS, arr.toString()).apply()
+            }
+        }
+
+        /** 进程刚启动时把登记表读回来（没有/损坏就保持空表，不影响转发） */
+        private fun restoreForwardedSlots(ctx: Context) {
+            val raw = runCatching {
+                ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(KEY_SLOTS, null)
+            }.getOrNull().orEmpty()
+            if (raw.isEmpty()) return
+            val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return
+            synchronized(forwardedSlots) {
+                forwardedSlots.clear()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val slotKey = o.optString("slot")
+                    val pkg = o.optString("pkg")
+                    val srcId = o.optInt("src", -1)
+                    val notifyId = o.optInt("nid", -1)
+                    if (slotKey.isNotEmpty() && pkg.isNotEmpty() && srcId >= 0 && notifyId >= 0) {
+                        forwardedSlots[slotKey] = ForwardedSlot(pkg, srcId, notifyId, o.optBoolean("keep", false))
+                    }
+                }
+            }
+        }
+
+        /** 某张转发卡已经没了：把指向它的槽登记删掉，免得越积越多 */
+        private fun forgetSlotByNotifyId(ctx: Context, notifyId: Int) {
+            var changed = false
+            synchronized(forwardedSlots) {
+                val it = forwardedSlots.entries.iterator()
+                while (it.hasNext()) {
+                    if (it.next().value.notifyId == notifyId) {
+                        it.remove()
+                        changed = true
+                    }
+                }
+                if (changed) persistForwardedSlotsLocked(ctx)
+            }
+        }
 
         /** 槽位 key：场景 id + 包名（没有场景时用 auto） */
         fun slotKeyOf(sceneId: String?, pkg: String): String = (sceneId ?: "auto") + "|" + pkg
@@ -509,6 +599,7 @@ class BridgeListener : NotificationListenerService() {
             val ids = synchronized(forwardedSlots) {
                 val l = forwardedSlots.values.map { it.notifyId }.distinct()
                 forwardedSlots.clear()
+                persistForwardedSlotsLocked(ctx.applicationContext)
                 l
             }
             // 老版本单槽的 2001 也顺手清一下（升级后可能还留着）
@@ -599,11 +690,52 @@ class BridgeListener : NotificationListenerService() {
     }
 
     /**
+     * 重连对账：登记表里还记着、但源通知已经不在的槽要撤掉。
+     * 只在真正拿到系统活跃通知列表时做；拿不到就跳过，宁可等下次，也不能把好好的卡片全撤了。
+     */
+    private fun reconcileForwardedSlots() {
+        val active = runCatching { activeNotifications }.getOrNull() ?: return
+        val live = HashSet<String>()
+        val liveSelfIds = HashSet<Int>()
+        for (s in active) {
+            val p = s.packageName ?: continue
+            if (p == SELF_PKG) {
+                liveSelfIds.add(s.id)
+                continue
+            }
+            live.add(p + "|" + s.id)
+        }
+        val stale = ArrayList<Int>()
+        var changed = false
+        synchronized(forwardedSlots) {
+            val it = forwardedSlots.entries.iterator()
+            while (it.hasNext()) {
+                val slot = it.next().value
+                if (slot.notifyId !in liveSelfIds) {
+                    // 卡片自己已经不在（超时/被清掉而我们没收到回调）：只删登记，不再撤
+                    it.remove()
+                    changed = true
+                    continue
+                }
+                if (slot.keepWhenSourceGone) continue
+                if ((slot.pkg + "|" + slot.srcId) !in live) {
+                    stale.add(slot.notifyId)
+                    it.remove()
+                    changed = true
+                }
+            }
+            if (changed) persistForwardedSlotsLocked(applicationContext)
+        }
+        for (nid in stale) runCatching { cancelForwardedId(applicationContext, nid) }
+    }
+
+    /**
      * B3：接收器的「点掉胶囊」入口。撤掉对应槽的胶囊；如果源通知还在且是常驻/带进度的，
      * 记下「用户点掉了」→ 它后续的进度更新不再把胶囊弹回来（源通知被移除时清掉这条记忆）。
      */
     internal fun dismissFromUser(notifyId: Int) {
         var removed: ForwardedSlot? = null
+        var changed = false
         synchronized(forwardedSlots) {
             val it = forwardedSlots.entries.iterator()
             while (it.hasNext()) {
@@ -611,9 +743,11 @@ class BridgeListener : NotificationListenerService() {
                 if (e.value.notifyId == notifyId) {
                     removed = e.value
                     it.remove()
+                    changed = true
                     break
                 }
             }
+            if (changed) persistForwardedSlotsLocked(applicationContext)
         }
         val slot = removed
         if (slot != null && activeOngoingSource(slot.pkg, slot.srcId)) {
@@ -995,7 +1129,10 @@ class BridgeListener : NotificationListenerService() {
         if (metricExtras != null) builder.addExtras(metricExtras)
 
         nm.notify(notifyId, builder.build())
-        synchronized(forwardedSlots) { forwardedSlots[slotKey] = ForwardedSlot(pkg, sbn.id, notifyId) }
+        synchronized(forwardedSlots) {
+            forwardedSlots[slotKey] = ForwardedSlot(pkg, sbn.id, notifyId, scene?.removeOriginal == true && sbn.isClearable)
+            persistForwardedSlotsLocked(applicationContext)
+        }
 
         // B2 清除原通知：只在场景显式要求、且源通知可清（非 ongoing）时。
         // 清之前先记下 key：cancelNotification 会回调 onNotificationRemoved，
