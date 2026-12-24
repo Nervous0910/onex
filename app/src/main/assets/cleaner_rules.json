@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "updated": "2026-12-24",
+  "notes": "OneX 垃圾清理规则。risk 分三级：safe=不敏感、可重建，默认勾选；review=可选但可能想保留（如安装包/半成品下载），默认不勾；sensitive=个人内容（照片/视频/音频/文档/聊天文件），默认不勾且二次确认。patterns 是相对共享存储根目录的 glob（** 跨目录、* 单层）。本版按 Android 11+ 分区存储边界，只启用共享存储可读的规则；Android/data 与 Android/obb 的 App 私有缓存见 unavailableRules（普通 App 即使有「所有文件访问权限」也读不到）。",
+  "types": [
+    {
+      "id": "photo",
+      "name": "照片与图片",
+      "risk": "sensitive",
+      "extensions": ["jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff", "dng", "raw", "cr2", "cr3", "nef", "arw", "orf", "rw2"],
+      "note": "相册与聊天里保存的图片，属于个人内容，默认不清理。"
+    },
+    {
+      "id": "video",
+      "name": "视频",
+      "risk": "sensitive",
+      "extensions": ["mp4", "mkv", "mov", "avi", "wmv", "flv", "3gp", "3g2", "webm", "m4v", "mpg", "mpeg", "ts", "mts", "m2ts"],
+      "note": "拍摄、下载或聊天保存的视频，属于个人内容，默认不清理。"
+    },
+    {
+      "id": "audio",
+      "name": "音乐与录音",
+      "risk": "sensitive",
+      "extensions": ["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma", "ape", "amr", "mid", "midi"],
+      "note": "歌曲、语音与录音（含通话录音），属于个人内容，默认不清理。"
+    },
+    {
+      "id": "document",
+      "name": "文档",
+      "risk": "sensitive",
+      "extensions": ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "rtf", "odt", "ods", "odp", "wps", "et", "dps", "epub", "mobi", "azw3"],
+      "note": "办公文档、表格、演示、电子书等；可能含隐私，默认不清理。"
+    },
+    {
+      "id": "archive",
+      "name": "压缩包",
+      "risk": "review",
+      "extensions": ["zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst", "iso"],
+      "note": "压缩包可能是备份或资料，默认不勾，确认无用再清理。"
+    },
+    {
+      "id": "apk",
+      "name": "安装包",
+      "risk": "review",
+      "extensions": ["apk", "apks", "xapk", "apkm"],
+      "note": "下载后留下的安装包；应用装好后一般不再需要，但默认不勾，留给你决定。"
+    }
+  ],
+  "rules": [
+    {
+      "id": "thumbnails",
+      "title": "缩略图缓存",
+      "group": "系统缓存与临时文件",
+      "risk": "safe",
+      "patterns": ["**/.thumbnails/**", "**/thumbnails/**", "**/.thumbs/**"],
+      "note": "相册和应用生成的缩略图，删掉后会按需重新生成。"
+    },
+    {
+      "id": "cache-dirs",
+      "title": "缓存目录",
+      "group": "系统缓存与临时文件",
+      "risk": "safe",
+      "patterns": ["**/cache/**", "**/Cache/**", "**/.cache/**"],
+      "note": "共享存储里名为 cache 的应用缓存，可重新生成（不含其他 App 的私有 Android/data）。"
+    },
+    {
+      "id": "temp-files",
+      "title": "临时文件",
+      "group": "系统缓存与临时文件",
+      "risk": "safe",
+      "patterns": ["**/*.tmp", "**/*.temp", "**/*.tempfile"],
+      "note": "应用写了一半或临时的文件。"
+    },
+    {
+      "id": "log-files",
+      "title": "日志文件",
+      "group": "系统缓存与临时文件",
+      "risk": "safe",
+      "patterns": ["**/*.log", "**/*.logcat", "**/logs/**", "**/log/**"],
+      "note": "运行日志和排错记录，清理不影响使用。"
+    },
+    {
+      "id": "os-residue",
+      "title": "跨平台残留",
+      "group": "系统缓存与临时文件",
+      "risk": "safe",
+      "patterns": ["**/__MACOSX/**", "**/.DS_Store", "**/Thumbs.db", "**/desktop.ini"],
+      "note": "Mac/Windows 拷贝文件时带过来的系统元数据。"
+    },
+    {
+      "id": "incomplete-download",
+      "title": "未完成的下载",
+      "group": "系统缓存与临时文件",
+      "risk": "review",
+      "patterns": ["**/*.crdownload", "**/*.part", "**/*.partial", "**/*.download"],
+      "note": "下载中断留下的半成品，不能直接打开；确认不再续传再清理。"
+    }
+  ],
+  "appRules": [
+    {
+      "id": "readera-covers",
+      "appName": "ReadEra",
+      "appPkg": "org.readera",
+      "title": "书籍封面缓存",
+      "group": "ReadEra",
+      "risk": "safe",
+      "patterns": ["ReadEra/Covers/**"],
+      "note": "ReadEra 为书架生成的封面图缓存（本机约 2800 张）；重新打开书时会再生成，不影响电子书文件。"
+    },
+    {
+      "id": "qq-logs",
+      "appName": "QQ",
+      "appPkg": "com.tencent.mobileqq",
+      "title": "日志与旧版内核缓存",
+      "group": "QQ",
+      "risk": "safe",
+      "patterns": ["Tencent/msflogs/**", "tencent/msflogs/**", "Tencent/tbs/**", "Tencent/MobileQQ/log/**"],
+      "note": "QQ 在共享存储里留下的日志和旧版 X5 内核缓存，可重新生成。"
+    },
+    {
+      "id": "jd-image-cache",
+      "appName": "京东",
+      "appPkg": "com.jingdong.app.mall",
+      "title": "JDIM 图片缓存",
+      "group": "京东",
+      "risk": "safe",
+      "patterns": ["JDIM/cache/image/**"],
+      "note": "京东 IM 在共享存储里的图片缓存（仅 cache/image，不动聊天与订单）。"
+    },
+    {
+      "id": "wechat-legacy-data",
+      "appName": "微信",
+      "appPkg": "com.tencent.mm",
+      "title": "旧版微信共享目录",
+      "group": "微信",
+      "risk": "review",
+      "patterns": ["tencent/MicroMsg/**", "Tencent/MicroMsg/**"],
+      "note": "旧版微信留下的共享目录（浏览器缓存等）；可能混有旧文件，先确认再清理。"
+    },
+    {
+      "id": "wechat-saved-media",
+      "appName": "微信",
+      "appPkg": "com.tencent.mm",
+      "title": "保存到相册的图片/视频",
+      "group": "微信",
+      "risk": "sensitive",
+      "patterns": ["DCIM/WeiXin/**", "Pictures/WeiXin/**", "Movies/WeiXin/**", "DCIM/WeChat/**", "Pictures/WeChat/**"],
+      "note": "微信里保存或接收后落到公共相册的媒体，属于个人内容，不默认清理。"
+    },
+    {
+      "id": "wechat-saved-files",
+      "appName": "微信",
+      "appPkg": "com.tencent.mm",
+      "title": "保存到下载的文件",
+      "group": "微信",
+      "risk": "sensitive",
+      "patterns": ["Download/WeiXin/**", "Download/WeChat/**"],
+      "note": "在微信里点「保存到手机」后放在下载目录的文件，属于个人内容，不默认清理。"
+    },
+    {
+      "id": "qq-received",
+      "appName": "QQ",
+      "appPkg": "com.tencent.mobileqq",
+      "title": "接收与保存的文件/图片",
+      "group": "QQ",
+      "risk": "sensitive",
+      "patterns": ["Download/QQ/**", "Tencent/QQfile_recv/**", "Tencent/QQ_Images/**", "Pictures/QQ/**", "DCIM/QQ/**"],
+      "note": "QQ 接收或保存到公共目录的文件、图片、视频；属于个人内容，不默认清理（聊天记录本身也不可清理）。"
+    },
+    {
+      "id": "telegram-saved",
+      "appName": "Telegram",
+      "appPkg": "org.telegram.messenger",
+      "title": "下载的媒体与文件",
+      "group": "Telegram",
+      "risk": "sensitive",
+      "patterns": ["Download/Telegram/**", "Telegram/**", "Android/media/org.telegram.messenger/**"],
+      "note": "Telegram 保存到共享存储的媒体和文件，可能是离线内容；默认不清理。"
+    },
+    {
+      "id": "bilibili-saved",
+      "appName": "哔哩哔哩",
+      "appPkg": "tv.danmaku.bili",
+      "title": "保存到公共目录的视频",
+      "group": "哔哩哔哩",
+      "risk": "sensitive",
+      "patterns": ["Download/bilibili/**", "Download/Bilibili/**", "Pictures/bilibili/**"],
+      "note": "B 站保存到公共目录的视频/图片；离线缓存本体在 Android/data 里，本版无法读取。"
+    }
+  ],
+  "unavailableRules": [
+    {
+      "appName": "微信",
+      "appPkg": "com.tencent.mm",
+      "paths": ["Android/data/com.tencent.mm/cache/**", "Android/data/com.tencent.mm/MicroMsg/wxacache/**", "Android/data/com.tencent.mm/MicroMsg/wxvideocache/**", "Android/data/com.tencent.mm/MicroMsg/wxvideotmp/**", "Android/data/com.tencent.mm/MicroMsg/*/web_preload_image/**", "Android/data/com.tencent.mm/MicroMsg/wxafiles/**", "Android/data/com.tencent.mm/MicroMsg/wxanewfiles/**"],
+      "note": "调研得到的微信外部缓存目录（SD Maid 隐藏缓存库/WeChatFilter）；Android 11+ 普通应用即使拿到所有文件访问权限也读不到其他 App 的 Android/data，只能引导到系统设置里清缓存。"
+    },
+    {
+      "appName": "QQ",
+      "appPkg": "com.tencent.mobileqq",
+      "paths": ["Android/data/com.tencent.mobileqq/cache/**", "Android/data/com.tencent.mobileqq/Tencent/MobileQQ/diskcache/**", "Android/data/com.tencent.mobileqq/Tencent/MobileQQ/Scribble/ScribbleCache/**", "Android/data/com.tencent.mobileqq/Tencent/MobileQQ/pddata/**", "Android/data/com.tencent.mobileqq/Tencent/MobileQQ/qzone/**"],
+      "note": "QQ 外部缓存（MobileQQFilter）；同样位于 Android/data，本版不可读。chatpic/photo/shortvideo/ptt/QQfile_recv 属敏感或用户文件，即使有权限也不自动清。"
+    },
+    {
+      "appName": "Telegram",
+      "appPkg": "org.telegram.messenger",
+      "paths": ["Android/data/org.telegram.messenger/cache/**", "Android/data/org.telegram.messenger/files/**"],
+      "note": "Telegram 主缓存与已下载媒体都在 Android/data 或私有目录；普通应用不可读，建议在 Telegram 内「存储与数据」清理缓存。"
+    },
+    {
+      "appName": "抖音",
+      "appPkg": "com.ss.android.ugc.aweme.mobile",
+      "paths": ["Android/data/com.ss.android.ugc.aweme.mobile/cache/**"],
+      "note": "抖音缓存位于 Android/data，本版不可读；草稿、保存到相册的视频绝不可自动清理。"
+    },
+    {
+      "appName": "淘宝 / 京东 / 哔哩哔哩 / 支付宝",
+      "appPkg": "",
+      "paths": ["Android/data/com.taobao.taobao/cache/**", "Android/data/com.jingdong.app.mall/cache/**", "Android/data/tv.danmaku.bili/cache/**", "Android/data/tv.danmaku.bili/download/**", "Android/data/com.eg.android.AlipayGphone/cache/**"],
+      "note": "这些 App 的缓存主要在 Android/data（本版不可读）；B 站 download/ 是用户主动下载的离线视频，属于个人内容，不自动清。"
+    }
+  ]
+}

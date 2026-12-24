@@ -75,7 +75,8 @@ fun MainScreen(
     onExportRules: () -> Unit,
     onImportRules: () -> Unit,
     onClearBinding: () -> Unit,
-    onNotificationAccess: () -> Unit
+    onNotificationAccess: () -> Unit,
+    onOpenCleaner: () -> Unit
 ) {
     val ox = LocalOneXColors.current
     val background = Brush.verticalGradient(listOf(ox.pageTop, ox.pageMid, ox.pageBottom))
@@ -102,11 +103,24 @@ fun MainScreen(
             Spacer(Modifier.height(14.dp))
 
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                Text(
-                    text = "OneX",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = ox.textPrimary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "OneX",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = ox.textPrimary
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = onOpenCleaner,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "垃圾清理 ›",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ox.accent
+                        )
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
