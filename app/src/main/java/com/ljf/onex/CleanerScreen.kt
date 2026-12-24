@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -35,12 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -49,15 +47,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * OneX 的「清理空间」页。
+ * 「垃圾清理」页（0.10.40 重构后）。统一外壳（OneX 品牌 + 同级菜单）在 [OneXShell]，
+ * 本页不再有返回按钮和重复标题。
  *
- * 一屏看完：权限 → 扫描 → 三档结果（可安全清理 / 可选确认 / 敏感内容）→ 隔离区 → 清理。
- * 不自动替用户做决定：敏感内容默认不勾；所有文件删除先进 OneX 隔离区，可恢复。
+ * 降噪做法：
+ *   · 总览卡只留一行结论（可安全清理大小）+ 一行扫描统计 + 三档筛选胶囊（安全/可选/敏感）；
+ *     列表一次只显示当前选中的一档，其余两档仅以数量和大小呈现——不再把所有层级同时堆在屏幕上。
+ *   · 清理卡片去掉重复的「例：路径」和所有组都显示的格式行（只有「按类型整理」才展示格式分布）。
+ *   · 所有清理动作仍走 CleanerStore，默认只勾安全项、敏感二次确认、隔离区可恢复这些语义未变。
  */
 @Composable
 fun CleanerScreen(
     state: CleanerUiState,
-    onBack: () -> Unit,
     onRequestPermission: () -> Unit,
     onScan: () -> Unit,
     onToggle: (String) -> Unit,
@@ -68,292 +69,271 @@ fun CleanerScreen(
     onEmptyTrash: () -> Unit
 ) {
     val ox = LocalOneXColors.current
-    val background = Brush.verticalGradient(listOf(ox.pageTop, ox.pageMid, ox.pageBottom))
     val scroll = rememberScrollState()
     var showCleanConfirm by remember { mutableStateOf(false) }
     var showEmptyConfirm by remember { mutableStateOf(false) }
+    var tierWire by rememberSaveable { mutableStateOf(CleanRisk.SAFE.wire) }
+    val activeTier = CleanRisk.values().firstOrNull { it.wire == tierWire } ?: CleanRisk.SAFE
     val idle = state.busy.isEmpty()
+    val hasRows = state.scanned && state.groups.isNotEmpty()
 
-    Box(modifier = Modifier.fillMaxSize().background(background)) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .padding(horizontal = 18.dp)
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 权限状态一行（完整性状态在 OneXShell 顶部菜单下面显示，不再重复大标题）
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = onBack,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-                ) {
-                    Text("‹ 实时窗", style = MaterialTheme.typography.labelLarge, color = ox.accent)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = if (state.rulesVersion > 0) "清理规则 v${state.rulesVersion}" else "清理规则",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ox.textTertiary
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "清理空间",
-                style = MaterialTheme.typography.headlineSmall,
-                color = ox.textPrimary,
-                modifier = Modifier.padding(horizontal = 4.dp)
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(if (state.permissionGranted) ox.statusGood else ox.statusBad, RoundedCornerShape(50))
             )
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(
-                            if (state.permissionGranted) ox.statusGood else ox.statusBad,
-                            CircleShape
-                        )
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = if (state.permissionGranted) "所有文件访问权限已开启" else "还没有「所有文件访问权限」",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ox.textSecondary
-                )
-            }
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = if (state.permissionGranted) "所有文件访问权限已开启" else "还没有「所有文件访问权限」",
+                style = MaterialTheme.typography.bodySmall,
+                color = ox.textSecondary
+            )
+        }
 
-            if (!state.permissionGranted) {
-                Spacer(Modifier.height(12.dp))
-                PermissionCard(onRequestPermission)
-            }
+        if (!state.permissionGranted) {
+            Spacer(Modifier.height(8.dp))
+            PermissionCard(onRequestPermission)
+        }
 
-            Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-            // 总览卡
-            CleanSoftCard(shape = RoundedCornerShape(30.dp)) {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    if (state.scanned) {
-                        Text(
-                            text = "可安全一键清理",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ox.textSecondary
+        // 总览 / 扫描卡
+        CleanSoftCard(shape = RoundedCornerShape(28.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                if (state.scanned) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "可安全清理",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ox.textSecondary
+                            )
+                            Spacer(Modifier.height(1.dp))
+                            Text(
+                                text = humanClean(state.safeBytes),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = ox.textPrimary
+                            )
+                        }
+                        TextButton(
+                            onClick = onScan,
+                            enabled = idle,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (state.busy.isNotEmpty()) state.busy else "重新扫描",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (idle) ox.accent else ox.textTertiary
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "已检查 ${state.scannedFiles} 个文件 · " +
+                            String.format(java.util.Locale.US, "%.2f", state.scanTimeMs / 1000.0) +
+                            " 秒 · 跳过 ${state.skippedDirs} 个受保护目录",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ox.textTertiary
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    // 三档筛选：一次只看一档，避免所有组平铺
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TierChip(
+                            label = "安全 · ${state.safeCount} 组",
+                            amount = humanClean(state.safeBytes),
+                            active = activeTier == CleanRisk.SAFE,
+                            danger = false,
+                            onClick = { tierWire = CleanRisk.SAFE.wire },
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = humanClean(state.safeBytes),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = ox.textPrimary
+                        TierChip(
+                            label = "可选 · ${state.reviewCount} 组",
+                            amount = humanClean(state.reviewBytes),
+                            active = activeTier == CleanRisk.REVIEW,
+                            danger = false,
+                            onClick = { tierWire = CleanRisk.REVIEW.wire },
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "另有 可选 ${humanClean(state.reviewBytes)} · 敏感内容 ${humanClean(state.sensitiveBytes)}（默认不清理）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ox.textSecondary
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "检查了 ${state.scannedFiles} 个文件 · 跳过 ${state.skippedDirs} 个受保护目录" +
-                                if (state.scanTimeMs > 0) " · 用时 ${state.scanTimeMs / 1000.0} 秒" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ox.textTertiary
-                        )
-                    } else {
-                        Text(
-                            text = if (state.busy.isNotEmpty()) state.busy else "整理手机里的缓存、残留和多余的安装包",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = ox.textPrimary
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = if (state.busy.isNotEmpty()) {
-                                "已检查 ${state.scannedFiles} 个文件…"
-                            } else {
-                                "照片、视频、音乐、文档和聊天文件会单独列为「敏感内容」，默认不清理。"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ox.textSecondary
+                        TierChip(
+                            label = "敏感 · ${state.sensitiveCount} 组",
+                            amount = humanClean(state.sensitiveBytes),
+                            active = activeTier == CleanRisk.SENSITIVE,
+                            danger = true,
+                            onClick = { tierWire = CleanRisk.SENSITIVE.wire },
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = onSelectSafe,
+                            enabled = idle,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text("只选安全项", style = MaterialTheme.typography.labelMedium, color = ox.accent)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(
+                            onClick = onClearSelection,
+                            enabled = idle,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text("全部取消", style = MaterialTheme.typography.labelMedium, color = ox.textSecondary)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (state.busy.isNotEmpty()) state.busy else "整理缓存、残留与多余的安装包",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ox.textPrimary
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = if (state.busy.isNotEmpty()) {
+                            "已检查 ${state.scannedFiles} 个文件…"
+                        } else {
+                            "照片、视频、音乐、文档和聊天文件会单独列为「敏感内容」，默认不清。"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ox.textSecondary
+                    )
                     Spacer(Modifier.height(12.dp))
                     OnePillButton(
-                        text = when {
-                            state.busy.isNotEmpty() -> state.busy
-                            state.scanned -> "重新扫描"
-                            else -> "开始扫描"
-                        },
+                        text = if (state.busy.isNotEmpty()) state.busy else "开始扫描",
                         onClick = onScan,
                         modifier = Modifier.fillMaxWidth(),
                         kind = CleanPillKind.Primary,
                         enabled = idle
                     )
-                    if (state.scanned && state.groups.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = onSelectSafe, enabled = idle) {
-                                Text("只选安全项", style = MaterialTheme.typography.labelMedium, color = ox.accent)
-                            }
-                            Spacer(Modifier.weight(1f))
-                            TextButton(onClick = onClearSelection, enabled = idle) {
-                                Text("全部取消", style = MaterialTheme.typography.labelMedium, color = ox.textSecondary)
-                            }
-                        }
+                }
+            }
+        }
+
+        if (state.message.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = state.message,
+                style = MaterialTheme.typography.labelSmall,
+                color = ox.accent,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+
+        if (state.quarantineCount > 0) {
+            Spacer(Modifier.height(8.dp))
+            CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(
+                        text = "隔离区 · ${state.quarantineCount} 项 · ${humanClean(state.quarantineBytes)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = ox.textPrimary
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = "清理的文件暂存在这里，可恢复；彻底删除后才释放空间。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ox.textSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OnePillButton(
+                            text = "恢复全部",
+                            onClick = onRestoreAll,
+                            modifier = Modifier.weight(1f),
+                            kind = CleanPillKind.Glass,
+                            enabled = idle
+                        )
+                        OnePillButton(
+                            text = "彻底删除隔离区",
+                            onClick = { showEmptyConfirm = true },
+                            modifier = Modifier.weight(1f),
+                            kind = CleanPillKind.Soft,
+                            enabled = idle
+                        )
                     }
                 }
             }
+        }
 
-            if (state.message.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = state.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ox.accent,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
+        Spacer(Modifier.height(8.dp))
 
-            if (state.quarantineCount > 0) {
-                Spacer(Modifier.height(10.dp))
-                CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(
-                            text = "隔离区：${state.quarantineCount} 项 · ${humanClean(state.quarantineBytes)}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = ox.textPrimary
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "清理的文件先放在这里，还可以恢复；空间要等「彻底删除」后才释放。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ox.textSecondary
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OnePillButton(
-                                text = "恢复全部",
-                                onClick = onRestoreAll,
-                                modifier = Modifier.weight(1f),
-                                kind = CleanPillKind.Glass,
-                                enabled = idle
-                            )
-                            OnePillButton(
-                                text = "彻底删除隔离区",
-                                onClick = { showEmptyConfirm = true },
-                                modifier = Modifier.weight(1f),
-                                kind = CleanPillKind.Soft,
-                                enabled = idle
-                            )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (state.scanned) {
+                val rows = state.groups.filter { it.risk == activeTier }
+                if (rows.isEmpty()) {
+                    EmptyTierHint(activeTier)
+                } else {
+                    CleanSectionHeader(
+                        title = when (activeTier) {
+                            CleanRisk.SAFE -> "可安全清理"
+                            CleanRisk.REVIEW -> "可选 · 建议确认"
+                            CleanRisk.SENSITIVE -> "敏感内容 · 默认不清理"
+                        },
+                        trailing = when (activeTier) {
+                            CleanRisk.SAFE -> "${rows.size} 组 · 默认已勾选"
+                            CleanRisk.REVIEW -> "${rows.size} 组 · 默认不勾"
+                            CleanRisk.SENSITIVE -> "${rows.size} 组 · 默认不勾，清理前再确认"
                         }
+                    )
+                    rows.forEach { row ->
+                        CleanGroupCard(row = row, enabled = idle, onToggle = { onToggle(row.key) })
                     }
+                    Spacer(Modifier.height(2.dp))
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            CleanerInfoCard()
+            Spacer(Modifier.height(4.dp))
+        }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (state.scanned) {
-                    val safe = state.groups.filter { it.risk == CleanRisk.SAFE }
-                    val review = state.groups.filter { it.risk == CleanRisk.REVIEW }
-                    val sensitive = state.groups.filter { it.risk == CleanRisk.SENSITIVE }
-
-                    if (state.groups.isEmpty()) {
-                        Text(
-                            text = "没有发现可以整理的项目，手机很干净。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ox.textSecondary,
-                            modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 6.dp)
-                        )
-                    }
-
-                    if (safe.isNotEmpty()) {
-                        CleanSectionHeader("可安全清理", "${safe.size} 组 · 默认已勾选")
-                        safe.forEach { row ->
-                            CleanGroupCard(row, enabled = idle, onToggle = { onToggle(row.key) })
-                        }
-                    }
-                    if (review.isNotEmpty()) {
-                        Spacer(Modifier.height(2.dp))
-                        CleanSectionHeader("可选 · 建议确认", "${review.size} 组 · 默认不勾")
-                        review.forEach { row ->
-                            CleanGroupCard(row, enabled = idle, onToggle = { onToggle(row.key) })
-                        }
-                    }
-                    if (sensitive.isNotEmpty()) {
-                        Spacer(Modifier.height(2.dp))
-                        CleanSectionHeader("敏感内容 · 默认不清理", "${sensitive.size} 组")
-                        sensitive.forEach { row ->
-                            CleanGroupCard(row, enabled = idle, onToggle = { onToggle(row.key) })
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(2.dp))
-                CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(
-                            text = "清理范围与安全说明",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = ox.textPrimary
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "只扫描共享存储里能读到的文件。Android 11 起系统禁止普通应用访问其他 App 的 Android/data、Android/obb 和内部缓存，所以微信、QQ 等专属缓存需要到系统「设置 › 存储」或 App 内清理。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ox.textSecondary
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "聊天记录、照片、视频、音乐、录音和文档都归为敏感内容：默认不勾选，勾选后清理前还会再次确认。文件先进入隔离区，可随时恢复。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ox.textSecondary
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-            }
-
-            if (state.scanned && state.groups.isNotEmpty()) {
-                HorizontalDivider(color = ox.hairline)
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "已选 ${state.selectedCount} 项 · ${humanClean(state.selectedBytes)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ox.textPrimary
-                        )
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            text = when {
-                                state.selectedSensitive > 0 -> "包含 ${state.selectedSensitive} 组敏感内容，将再次确认"
-                                state.selectedReview > 0 -> "包含 ${state.selectedReview} 组可选项目"
-                                state.selectedCount > 0 -> "只包含安全项目"
-                                else -> "勾选上面的项目后清理"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (state.selectedSensitive > 0) ox.warnText else ox.textSecondary
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    OnePillButton(
-                        text = "清理所选",
-                        onClick = { showCleanConfirm = true },
-                        kind = CleanPillKind.Primary,
-                        enabled = idle && state.selectedCount > 0
+        if (hasRows) {
+            HorizontalDivider(color = ox.hairline)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "已选 ${state.selectedCount} 项 · ${humanClean(state.selectedBytes)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ox.textPrimary
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = when {
+                            state.selectedSensitive > 0 -> "包含 ${state.selectedSensitive} 组敏感内容，将再次确认"
+                            state.selectedReview > 0 -> "包含 ${state.selectedReview} 组可选项目"
+                            state.selectedCount > 0 -> "只包含安全项目"
+                            else -> "勾选上面的项目后清理"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (state.selectedSensitive > 0) ox.warnText else ox.textSecondary
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-            } else {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.width(10.dp))
+                OnePillButton(
+                    text = "清理所选",
+                    onClick = { showCleanConfirm = true },
+                    kind = CleanPillKind.Primary,
+                    enabled = idle && state.selectedCount > 0
+                )
             }
+            Spacer(Modifier.height(8.dp))
+        } else {
+            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -457,15 +437,60 @@ fun CleanerScreen(
 }
 
 @Composable
+private fun TierChip(
+    label: String,
+    amount: String,
+    active: Boolean,
+    danger: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ox = LocalOneXColors.current
+    val bg = when {
+        active && danger -> ox.warnBg
+        active -> ox.accent
+        else -> ox.buttonSoft
+    }
+    val fg = when {
+        active && danger -> ox.warnText
+        active -> Color.White
+        else -> ox.textSecondary
+    }
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(54.dp),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = fg),
+        border = if (active && danger) BorderStroke(1.dp, ox.warnBorder) else null
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = fg.copy(alpha = 0.86f),
+                maxLines = 1
+            )
+            Text(
+                text = amount,
+                style = MaterialTheme.typography.labelLarge,
+                color = fg,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun PermissionCard(onRequestPermission: () -> Unit) {
     val ox = LocalOneXColors.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         color = ox.warnBg,
         border = BorderStroke(1.dp, ox.warnBorder)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Text(
                 text = "需要「所有文件访问权限」",
                 style = MaterialTheme.typography.titleSmall,
@@ -477,10 +502,9 @@ private fun PermissionCard(onRequestPermission: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = ox.warnText
             )
-            Spacer(Modifier.height(4.dp))
             TextButton(
                 onClick = onRequestPermission,
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = PaddingValues(0.dp, 2.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = ox.warnAction)
             ) {
                 Text("去系统设置开启 ›", style = MaterialTheme.typography.labelLarge)
@@ -510,6 +534,30 @@ private fun CleanSectionHeader(title: String, trailing: String) {
 }
 
 @Composable
+private fun EmptyTierHint(tier: CleanRisk) {
+    val ox = LocalOneXColors.current
+    CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Text(
+                text = when (tier) {
+                    CleanRisk.SAFE -> "没有可安全清理的项目"
+                    CleanRisk.REVIEW -> "没有可选项目"
+                    CleanRisk.SENSITIVE -> "没有敏感内容"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = ox.textPrimary
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "可以切换上面的分类看看，或点「重新扫描」。",
+                style = MaterialTheme.typography.bodySmall,
+                color = ox.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
 private fun CleanGroupCard(row: CleanGroupRow, enabled: Boolean, onToggle: () -> Unit) {
     val ox = LocalOneXColors.current
     val meta = when {
@@ -522,9 +570,9 @@ private fun CleanGroupCard(row: CleanGroupRow, enabled: Boolean, onToggle: () ->
     } else {
         "${humanClean(row.totalBytes)} · ${row.count} 项"
     }
-    CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
+    CleanSoftCard(shape = RoundedCornerShape(22.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.Top
         ) {
             CleanCheck(checked = row.selected, enabled = enabled, onToggle = onToggle)
@@ -542,13 +590,13 @@ private fun CleanGroupCard(row: CleanGroupRow, enabled: Boolean, onToggle: () ->
                     Spacer(Modifier.width(6.dp))
                     RiskBadge(row.risk)
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Text(
                     text = "$sizeLine · $meta",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (row.risk == CleanRisk.SENSITIVE) ox.warnText else ox.accent
                 )
-                if (row.extSummary.isNotEmpty()) {
+                if (row.group == CleanerEngine.TYPE_GROUP && row.extSummary.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = row.extSummary.joinToString(" · ") { (ext, bytes) ->
@@ -561,22 +609,12 @@ private fun CleanGroupCard(row: CleanGroupRow, enabled: Boolean, onToggle: () ->
                     )
                 }
                 if (row.note.isNotEmpty()) {
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = row.note,
                         style = MaterialTheme.typography.bodySmall,
                         color = ox.textSecondary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (row.sample.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "例：" + row.sample,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ox.textTertiary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -653,6 +691,32 @@ private fun CleanCheck(checked: Boolean, enabled: Boolean, onToggle: () -> Unit)
 }
 
 @Composable
+private fun CleanerInfoCard() {
+    val ox = LocalOneXColors.current
+    CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = "清理范围",
+                style = MaterialTheme.typography.titleSmall,
+                color = ox.textPrimary
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "只处理共享存储里能读到的文件。Android 11 起系统禁止普通应用访问其他 App 的 Android/data、Android/obb 和内部缓存，微信/QQ 的专属缓存请到系统「设置 › 存储」或 App 内清理。",
+                style = MaterialTheme.typography.bodySmall,
+                color = ox.textSecondary
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "照片、视频、音乐、录音和文档统一归为「敏感」：默认不勾选，清理前还会再确认。文件先进入隔离区，可恢复。",
+                style = MaterialTheme.typography.bodySmall,
+                color = ox.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
 private fun CleanSoftCard(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(28.dp),
@@ -680,7 +744,7 @@ private fun OnePillButton(
 ) {
     val ox = LocalOneXColors.current
     val shape = RoundedCornerShape(50)
-    val m = modifier.height(48.dp)
+    val m = modifier.height(46.dp)
     val padding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
     when (kind) {
         CleanPillKind.Primary -> Button(
@@ -736,8 +800,8 @@ private fun humanClean(bytes: Long): String {
     val kb = bytes / 1024.0
     return when {
         kb < 1 -> "$bytes 字节"
-        kb < 1024 -> String.format("%.1f KB", kb)
-        kb < 1024 * 1024 -> String.format("%.1f MB", kb / 1024)
-        else -> String.format("%.2f GB", kb / (1024 * 1024))
+        kb < 1024 -> String.format(java.util.Locale.US, "%.1f KB", kb)
+        kb < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", kb / 1024)
+        else -> String.format(java.util.Locale.US, "%.2f GB", kb / (1024 * 1024))
     }
 }

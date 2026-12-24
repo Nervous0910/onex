@@ -60,40 +60,43 @@ class MainActivity : ComponentActivity() {
                     if (uri != null) MainStore.importRules(this@MainActivity, uri)
                 }
 
-                if (page == 0) {
-                    MainScreen(
-                        state = state,
-                        onForwardChanged = { MainStore.setForward(this@MainActivity, it) },
-                        onRecordChanged = { MainStore.setRecord(this@MainActivity, it) },
-                        onSceneToggle = { id, on -> MainStore.setScene(this@MainActivity, id, on) },
-                        onAppCycle = { pkg -> MainStore.cycleApp(this@MainActivity, pkg) },
-                        onClearLog = { MainStore.clearLog(this@MainActivity) },
-                        onExportRules = { MainStore.exportRules(this@MainActivity) },
-                        onImportRules = {
-                            importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-                        },
-                        onClearBinding = { MainStore.clearBinding(this@MainActivity) },
-                        onNotificationAccess = {
-                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        },
-                        onOpenCleaner = {
-                            CleanerStore.refresh(this@MainActivity)
-                            page = 1
-                        }
-                    )
-                } else {
-                    CleanerScreen(
-                        state = cleanerState,
-                        onBack = { page = 0 },
-                        onRequestPermission = { openAllFilesAccessSettings() },
-                        onScan = { CleanerStore.scan(this@MainActivity) },
-                        onToggle = { CleanerStore.toggle(it) },
-                        onSelectSafe = { CleanerStore.selectSafe() },
-                        onClearSelection = { CleanerStore.clearSelection() },
-                        onClean = { CleanerStore.clean(this@MainActivity) },
-                        onRestoreAll = { CleanerStore.restoreAll(this@MainActivity) },
-                        onEmptyTrash = { CleanerStore.emptyTrash(this@MainActivity) }
-                    )
+                OneXShell(
+                    selected = if (page == 0) HomeTab.REALTIME else HomeTab.CLEANER,
+                    onSelect = { tab ->
+                        page = if (tab == HomeTab.REALTIME) 0 else 1
+                        if (tab == HomeTab.CLEANER) CleanerStore.refresh(this@MainActivity)
+                    }
+                ) {
+                    if (page == 0) {
+                        MainScreen(
+                            state = state,
+                            onForwardChanged = { MainStore.setForward(this@MainActivity, it) },
+                            onRecordChanged = { MainStore.setRecord(this@MainActivity, it) },
+                            onSceneToggle = { id, on -> MainStore.setScene(this@MainActivity, id, on) },
+                            onAppCycle = { pkg -> MainStore.cycleApp(this@MainActivity, pkg) },
+                            onClearLog = { MainStore.clearLog(this@MainActivity) },
+                            onExportRules = { MainStore.exportRules(this@MainActivity) },
+                            onImportRules = {
+                                importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                            },
+                            onClearBinding = { MainStore.clearBinding(this@MainActivity) },
+                            onNotificationAccess = {
+                                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            }
+                        )
+                    } else {
+                        CleanerScreen(
+                            state = cleanerState,
+                            onRequestPermission = { openAllFilesAccessSettings() },
+                            onScan = { CleanerStore.scan(this@MainActivity) },
+                            onToggle = { CleanerStore.toggle(it) },
+                            onSelectSafe = { CleanerStore.selectSafe() },
+                            onClearSelection = { CleanerStore.clearSelection() },
+                            onClean = { CleanerStore.clean(this@MainActivity) },
+                            onRestoreAll = { CleanerStore.restoreAll(this@MainActivity) },
+                            onEmptyTrash = { CleanerStore.emptyTrash(this@MainActivity) }
+                        )
+                    }
                 }
             }
         }
