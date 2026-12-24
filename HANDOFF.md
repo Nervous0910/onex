@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.39` / versionCode `77`（手机已装 0.10.39，只装主用户；通知规则 v26；清理规则 v1；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.41` / versionCode `79`（手机已装 0.10.41，只装主用户；通知规则 v26；清理规则 v1；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -144,6 +144,37 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   （APK **12,946,813 B**，sha256 前 16 位 `EBF84C918C99A8D9`）；手机 `pm install -r --user 0` 成功
   （0.10.37 / 75，lastUpdateTime 20:19:45；user0 installed、user96 未装）；`files/rules.json` 读回 v25；
   图标设置保持 0；pid 4392；文件持续写入、last_result=跳过包名；实拍 `design/screens/0.10.37-oneui9.png`。
+
+### 界面重构：OneX 统一外壳 + 同级菜单「实时窗 | 垃圾清理」+ 两页降噪（0.10.41 / 79，2026-12-24 晚）
+
+用户：「重构 one X 的软件界面，实时窗和清理垃圾属于同级菜单都是 one x 这个软件下的两个子项，现在界面看着太乱了。」
+
+**改了什么**
+
+- 新增 `OneXShell.kt`：顶部**一行**——左边品牌 `OneX`，右边分段菜单 **实时窗 | 垃圾清理**（`HomeTab.REALTIME / CLEANER`，`Role.Tab` + selectable；选中项白底蓝字胶囊，未选中浅灰轨道）。统一负责渐变背景、`systemBarsPadding`、18dp 水平边距；两页都不再有自己的顶栏/返回键。
+- `MainActivity.kt`：`OneXShell(selected, onSelect)` 包住两页；`page` 仍用 rememberSaveable 保存（`--ez open_cleaner true` 保留用于直达测试）；切到清理时 `CleanerStore.refresh`；所有 Store 回调原样。
+- `MainScreen.kt`（实时窗页）：
+  - 删掉自己的大标题 `OneX`、右上角「垃圾清理 ›」入口、背景与系统栏边距；保留状态行（通知使用权 + 规则版本）、两张警告卡、总开关白卡、最近判断小字。
+  - **场景 7 张卡 → 一张 `SceneListCard` 紧凑行**：场景名 + 命中 `24 小时 N 次` 淡蓝小胶囊 + 一行说明 + 开关；所有行共用一张白卡和细分隔线。
+  - App 规则两行：名称 + `规则结论 · N 条`，去掉最后通知标题/时间（`lastTitle/ago`）；开关保持三态灰点。
+  - 三个大胶囊按钮（导出规则 / 导入绑定 / 清空记录）不再常驻底部，收进滚动末尾「规则与维护」小卡里的三个 38dp `MiniAction`（导入=淡蓝强调，其余浅灰）；`清空记录与统计` 文案缩成 `清空记录`。
+- `CleanerScreen.kt`（清理页）：
+  - 删掉返回「‹ 实时窗」、大标题「清理空间」、自己的背景/系统栏边距；状态行保留「所有文件访问权限已开启」+ 未授权提示卡。
+  - 总览卡：**可安全清理 714.3 MB** 大字 + 右上「重新扫描」；下方一行「已检查 4158 个文件 · 0.78 秒 · 跳过 3 个受保护目录」；再下是 **三档筛选胶囊**（`安全 · 3 组 714.3 MB` / `可选 · 3 组 89.5 MB` / `敏感 · 8 组 3.29 GB`，敏感激活时暖色），**一次只显示一档的列表**（默认安全）；`只选安全项 / 全部取消` 仍在卡片底部。
+  - `CleanGroupCard` 精简：去掉样例路径与所有组的格式行（格式分布只在「按类型整理」的类型组显示）；保留 44dp 勾选圆、标题+风险徽标、大小/项数/来源（APP 专属/通用/按类型）、最多两行说明。标题区在敏感档的徽标缩短为「N 组 · 默认不勾」，修复敏感标题被长徽标挤到换行的问题。
+  - 隔离区卡、底部「已选 N 项」+「清理所选」、确认弹窗/敏感红色确认/彻底删除确认、权限引导全部保持。
+- 编译坑再记：**Kotlin 块注释可嵌套**——KDoc 里出现 `/**`（如 glob 里的 `Covers/**`）会再开一层注释吞掉后面代码，`CleanerRules.kt` 注释已避开；**同包不同文件的 private 顶层声明不能重名**（`PillKind`/`SoftCard` 会冲突），清理页组件统一 `Clean` 前缀（`CleanPillKind`/`CleanSoftCard`）。
+
+**验证**
+
+- `_sim_ui.py` **43 PASS**；`_sim_cleaner.py` **110 PASS**；`_sim_v26.py` **129 PASS**；真机清理合成自测 `CLEANER_SELFTEST` **36 PASS / RESULT ALL PASS**（引擎/Store 未改）。
+- CI：`0.10.40 / 78` commit `765e3bf` run **51583310854** 成功（首次完整重构）；`0.10.41 / 79` commit `3d87f1f` run **51584580029** 成功（敏感徽标缩短），APK **13,081,852 B**，sha256 `BAAAAA6BEA6793097EA8FD2B16310B16E18C587545BA6A887EBA2BC640317E99`。
+- 真机 0.10.41 已装，权限保留（appops allow）；实拍：
+  - `design/screens/0.10.41-realtime.png`：顶部 `OneX [实时窗 | 垃圾清理]`；场景一张卡 7 行；之前 7 张卡 + 底部三按钮的长页面 → 一屏内能看到场景快到底。
+  - `design/screens/0.10.41-cleaner.png`（未扫描）：顶部/同级菜单，简介 + 开始扫描 + 范围说明两张卡。
+  - `design/screens/0.10.41-cleaner-scan.png`：点「开始扫描」后 4158 文件 / 0.78 秒，安全档 3 组 714.3MB；底部已选 3233 项 · 714.3MB（默认仅安全项）。
+  - `design/screens/0.10.41-cleaner-sensitive.png`：点「敏感 · 8 组」胶囊后切到敏感档：视频 1.49 GB/41、照片 1.23 GB/707（JPG 1.01 GB · HEIC 188.3 MB · PNG 20.2 MB · JPEG 7.6 MB）、音乐与录音 300.7 MB/41… 全未勾选；标题徽标一行不再折行；底部仍只选了安全项。
+  - 真实操作：`adb input tap 1150 252` 切到垃圾清理、`input tap 720 924` 开始扫描、`input tap 1120 927` 切敏感档、点回安全/实时窗后 HOME + SLEEP；未点「清理所选」，未删任何真实文件；手机已回到桌面熄屏。
 
 ### 清理空间：三级风险 + 类型分类 + APP 专属规则 + 可恢复隔离区（0.10.39 / 77，清理规则 v1，2026-12-24 晚）
 
