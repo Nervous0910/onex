@@ -287,7 +287,7 @@ fun CleanerScreen(
                         trailing = when (activeTier) {
                             CleanRisk.SAFE -> "${rows.size} 组 · 默认已勾选"
                             CleanRisk.REVIEW -> "${rows.size} 组 · 默认不勾"
-                            CleanRisk.SENSITIVE -> "${rows.size} 组 · 默认不勾，清理前再确认"
+                            CleanRisk.SENSITIVE -> "${rows.size} 组 · 默认不勾"
                         }
                     )
                     rows.forEach { row ->
