@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.44` / versionCode `82`（手机已装 0.10.44，只装主用户；通知规则 v26；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.45` / versionCode `83`（手机已装 0.10.45，只装主用户；通知规则 v27；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -144,6 +144,35 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   （APK **12,946,813 B**，sha256 前 16 位 `EBF84C918C99A8D9`）；手机 `pm install -r --user 0` 成功
   （0.10.37 / 75，lastUpdateTime 20:19:45；user0 installed、user96 未装）；`files/rules.json` 读回 v25；
   图标设置保持 0；pid 4392；文件持续写入、last_result=跳过包名；实拍 `design/screens/0.10.37-oneui9.png`。
+
+### 第三轮通知样本审计 + 本体优化（0.10.45 / 83，规则 v27，2026-12-24 晚）
+
+用户：「分析通知样本，优化规则 / 软件本体同样检查优化」。
+
+**样本（拉取时 0.10.44/82、规则 v26）**
+
+- 36,772 条，12-15 23:14:35 → 12-24 21:14:21，约 14.05 MB，解析失败 0。上一轮边界 12-23 20:04:49 之后新时段 **3,558 条**（20:05→21:14）。
+- v26 复算：全量 **899 条会转发**（2.4%）；新时段 **221 条**（6.2%：Shizuku 164 一次全量加速、Play 24、三星应用商店 10、App Booster 5、Knox Secure Folder 4、GitHub Store 3、easyMover 2、微信通话 8、淘宝外卖 1）。
+- 上轮视频通话修复在真实样本生效：22:14「微信 / 老婆邀请你视频通话」+「老婆 / 视频通话中」×5 → `call`（旧版会落 auto）；00:33 语音通话 2 条同样 `call`。
+
+**规则 v27**
+
+- `delivery.keywords` +**已送达 / 送达图片 / 配送超时 / 出餐超时 / 出餐进度 / 配送进度**（18→24）：补 6 条漏网——12-23 21:32 淘宝闪购「订单已送达」+「骑士:送达图片」各 2、12-17 京东「商家出餐进度提醒（超时）」「订单配送进度提醒（超时）」各 1（全量口径；新时段内 +2）。
+- `skipChannels` +2：`com.sec.android.app.camera/post_process_notichannel`（「改善照片…」常驻后台处理 5 条，与相册 QuickDeleteService 同类）、`com.samsung.android.sm_cn/PWRSHAREONGOING_SEP12`（「共享手机的电量」充电常驻 3 条，同系统充电状态）；只跳通道不跳整包。
+- 有意不改：微信支付「已支付」/提现券（旧样本 31 条）、京东白条/信誉分/延保、支付宝积分/红包、订单完成通知（7 条，`skipKeywords: 评价` 已拦）、京东退款成功（1 条，不属外卖/快递语义，怕误伤聊天）、QQ 一键验证（2）/银行短信（1）边界不够；所有聊天保持拒绝。Play 更新与 Shizuku 全量加速保留（前轮决定 / 真实进度）。
+- 回放：全量 v26 899 → v27 **897**（新增 6、移除 8，逐条核对）；新时段 221 → **223**（新增 2，无移除；8 条噪声此前日期）。`_sim_v27.py` **153 PASS**。详见 `ROUND3_REVIEW.md`。
+
+**本体优化（0.10.45）**
+
+- `BridgeListener.record()`：**硬跳过（整包/通道）不再写 JSONL 样本**。先 `PackageIndex.record`（界面 App 列表/最近活跃不变）→ `runCatching ensureLoaded` → `if (RuleEngine.isHardSkipped(pkg, n.channelId)) return`；其余才构建 JSON/actions/append；阶段匹配去掉重复 ensureLoaded 与外层条件。规则加载失败时 isHardSkipped=false，照旧记录；判定历史/rememberDecision 不受影响。
+- 依据：全量 36,772 行里硬跳过 **34,480 行（93.8%）/ 12,986,893 B（92.4%）**；新时段 3,220/3,558 行（90.5%）/ 1,359,609 B（89.7%）；Karing 单一包 30,309 行。预计 JSONL 写入量降约 92%。
+- 真机实测：正式 v27（`com.android.shell` 在 skipPackages）下发 shell 通知 → `notifications.jsonl` 36,799 行 / 14,062,420 B / mtime 全不变、该标题 0 条；临时规则（v9027，仅放开 shell）→ 同一通知入样（control 行）；同临时规则再发「商家出餐进度提醒 / 商家出餐已经超时」→ `last_result=转发 · 场景：外卖 / 快递`，生成 OneX 胶囊 **5773**，`DISMISS_CAPSULE` 撤卡后消失。已恢复正式 v27（sha256 `10d228a5…f0d7`）并删临时备份；样本里 `com.android.shell` 的 11 行（本轮 3 + 更早自测 8）已清掉，最终 36,791 行。
+- 口径变化：**0.10.45 起 JSONL 不再记录硬跳过包/通道**，原始通知量会从日均数千降到几百，噪声占比类审计不能直接与旧样本对比（要看 PackageIndex/判定历史，或临时关优化）。`record()` 对未硬跳过的包仍会记空标题的组摘要行（小量，后续可收紧）。其余界面/转发未动；清理功能保持撤回。
+
+**发布与验证**
+
+- 0.10.45 / 83，commit `0cda678`，CI run **51593444462** 成功；release `v0.10.45`，APK **12,947,709 B**，sha256 `B9444CB62E9E8DCF221526655BF1091AA93FE64E49C977DD84F344CF178959B2`。
+- 真机装 0.10.45/83；`files/rules.json` 推 v27、sha256 与仓库一致；实拍 `design/screens/0.10.45-realtime.png`（状态「规则 v27（用户规则）」、「外卖 / 快递」提示 24 个关键词 · 5 个阶段）；手机最后回桌面熄屏。无测试通知残留。
 
 ### 整体撤回清理垃圾功能，恢复单页实时窗（0.10.44 / 82，2026-12-24 晚）
 
