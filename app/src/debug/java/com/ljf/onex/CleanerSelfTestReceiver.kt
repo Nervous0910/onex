@@ -122,21 +122,22 @@ class CleanerSelfTestReceiver : BroadcastReceiver() {
             check("文档（非 APP 专属）-> type:document sensitive", g("type:document")?.let { it.risk == CleanRisk.SENSITIVE && it.totalBytes == 4000L } == true)
             val empties = g(CleanerEngine.EMPTY_DIRS_KEY)
             check("只收嵌套空文件夹（2 个），拒收顶层空目录", empties != null && empties.files.size == 2 && empties.files.none { it.relPath == "TopEmpty" })
+            check("空文件夹是可选档（不是默认可一键清）", empties?.risk == CleanRisk.REVIEW)
             check(".nomedia 不被任何规则收集", snap.groups.none { grp -> grp.files.any { it.relPath.endsWith(".nomedia") } })
 
             val safeKeys = snap.groups.filter { it.risk == CleanRisk.SAFE }.map { it.key }.toSet()
-            check("默认安全项 = 只含 5 组（ReadEra/QQ日志/缓存/日志/临时）+ 空文件夹", safeKeys == setOf("rule:readera-covers", "rule:qq-logs", "rule:cache-dirs", "rule:log-files", "rule:temp-files", CleanerEngine.EMPTY_DIRS_KEY))
+            check("默认安全项 = 只含 5 组（ReadEra/QQ日志/缓存/日志/临时）", safeKeys == setOf("rule:readera-covers", "rule:qq-logs", "rule:cache-dirs", "rule:log-files", "rule:temp-files"))
             check("敏感/可选不在默认勾选里", CleanRisk.SENSITIVE !in safeKeys.mapNotNull { k -> snap.groups.firstOrNull { it.key == k }?.risk }.toSet() && "type:apk" !in safeKeys)
 
             // 清理默认安全项 -> 5 个文件进隔离区，2 个空目录直删；敏感/可选/ .nomedia 全部保留
             val rep = CleanerEngine.clean(snap, safeKeys, trash, manifest)
-            check("第一次清理：移动 5 个文件、删除 2 个空目录、0 失败", rep.movedFiles == 5 && rep.removedDirs == 2 && rep.failed == 0)
+            check("第一次清理：只移动 5 个文件、不删空目录、0 失败", rep.movedFiles == 5 && rep.removedDirs == 0 && rep.failed == 0)
             check("第一次清理字节 = 23850", rep.movedBytes == 23850L)
             check("ReadEra 封面文件已从原位置移走", !File(base, "ReadEra/Covers/ab/book.jpg").exists())
             check("敏感文件全部保留", listOf("DCIM/Camera/photo.jpg", "Documents/report.pdf", "Download/song.mp3", "Movies/clip.mp4", "Pictures/WeiXin/saved.jpg", "Download/WeiXin/received.pdf", "Download/QQ/recv.docx", "Download/Telegram/msg.mp4").all { File(base, it).exists() })
             check("可选文件全部保留", listOf("Download/app.apk", "Download/archive.zip", "Download/some.crdownload").all { File(base, it).exists() })
             check(".nomedia 保留", File(base, "Download/testapp/cache/.nomedia").exists())
-            check("空目录已删、顶层空目录仍在", !File(base, "Download/EmptyNested").exists() && !File(base, "Download/foo/empty2").exists() && File(base, "TopEmpty").exists())
+            check("默认不勾时空目录全部还在", File(base, "Download/EmptyNested").exists() && File(base, "Download/foo/empty2").exists() && File(base, "TopEmpty").exists())
             check("隔离区清单 5 条", CleanerEngine.loadQuarantine(manifest).size == 5)
 
             // 恢复
@@ -148,8 +149,10 @@ class CleanerSelfTestReceiver : BroadcastReceiver() {
             // 再扫再清 -> 彻底删除隔离区释放空间
             val snap2 = CleanerEngine.scan(base, rules) {}
             val safeKeys2 = snap2.groups.filter { it.risk == CleanRisk.SAFE }.map { it.key }.toSet()
-            val rep2 = CleanerEngine.clean(snap2, safeKeys2, trash, manifest)
-            check("第二次清理移动 5 个文件（现在 Download/foo 也成了嵌套空目录）", rep2.movedFiles == 5 && rep2.failed == 0)
+            // 第二次额外显式勾上空文件夹（可选档），验证把空目录交给引擎时才会删、且只删仍为空的
+            val rep2 = CleanerEngine.clean(snap2, safeKeys2 + CleanerEngine.EMPTY_DIRS_KEY, trash, manifest)
+            check("第二次清理移动 5 个文件并删除勾选的空目录", rep2.movedFiles == 5 && rep2.removedDirs >= 2 && rep2.failed == 0)
+            check("显式勾选后空目录已删、顶层空目录仍在", !File(base, "Download/EmptyNested").exists() && File(base, "TopEmpty").exists())
             val freed = CleanerEngine.emptyTrash(trash, manifest)
             check("彻底删除隔离区：释放 23850 字节且清单清空", freed == 23850L && CleanerEngine.loadQuarantine(manifest).isEmpty())
             check("彻底删除后原隔离文件不再存在", !File(base, "ReadEra/Covers/ab/book.jpg").exists())

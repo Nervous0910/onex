@@ -135,7 +135,8 @@ object CleanerEngine {
             }
             if (children.isEmpty()) {
                 // 只收「顶层目录里面」的空文件夹：不删 DCIM/Download 这些一级目录本身
-                if (relDir.isNotEmpty() && depth >= 2) {
+                // 也跳过 Android/ 下的应用占位目录；它们常常是 App 预建的空结构，不属于用户垃圾
+                if (relDir.isNotEmpty() && depth >= 2 && !relDir.startsWith("Android/")) {
                     emptyDirs.add(CleanFile(dir.absolutePath, relDir, 0L))
                 }
                 return
@@ -218,8 +219,10 @@ object CleanerEngine {
                         group = GENERIC_GROUP,
                         appName = null,
                         appPkg = null,
-                        risk = CleanRisk.SAFE,
-                        note = "没有内容的空文件夹；只清扫描时已经为空的（不会递归删有文件的目录）。",
+                        // 空文件夹不占空间，而且可能是用户/工具故意留的目录结构（例如按字母分好的文件夹），
+                        // 不能当「不敏感可一键清」；放可选档，默认不勾。
+                        risk = CleanRisk.REVIEW,
+                        note = "没有内容的嵌套文件夹（可能是有意保留的目录结构）；清理只会在它仍然为空时删除。",
                         isDirs = true,
                         files = emptyDirs,
                         totalBytes = 0L,
