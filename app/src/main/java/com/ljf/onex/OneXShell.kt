@@ -1,7 +1,9 @@
 package com.ljf.onex
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
@@ -19,29 +22,38 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/** OneX 的两个同级顶层菜单（0.10.40 界面重构）。 */
+/** OneX 的两个同级顶层菜单（0.10.40 重构；0.10.42 起放进底部导航）。 */
 enum class HomeTab(val label: String) {
     REALTIME("实时窗"),
     CLEANER("垃圾清理")
 }
 
 /**
- * OneX 的统一外壳（0.10.40）：
+ * OneX 的统一外壳（0.10.42）：
  *
- *   OneX            [ 实时窗 | 垃圾清理 ]
- *   ───────────────────────────────────
- *   当前菜单页内容
+ *   OneX
+ *   ───────────────────────────────
+ *   当前页面内容（实时窗 / 垃圾清理）
  *
- * 品牌和两枚同级菜单在顶部同一条里；不再有「首页角落的垃圾清理 › 入口 → 清理页左上角返回实时窗」
- * 这种父子跳转。背景渐变、系统栏安全区、水平边距都在这里统一，两个页面只管自己的内容。
+ *   ┌  实时窗    垃圾清理  ┐   ← 底部导航（图标 + 文字，选中淡蓝底）
+ *   └───────────────────────┘
  *
- * 顶部菜单是有选中态的 segmented control：选中项是白底蓝字的胶囊，未选中项在浅灰轨道上，
- * 一眼能看出两者是同一级、当前在哪一页。不引入 Material 的 NavigationBar，保持 One UI 9 的轻量样式。
+ * 导航固定在屏幕底部（`systemBarsPadding` 让整个外壳避开状态栏与手势条），
+ * 上面是内容滚动区。顶部只保留 OneX 品牌，不再放菜单；两个页面仍只管自己的内容，
+ * 所有切换回调、状态存储与页面组成一行未改。
+ *
+ * 底部导航是自己画的 One UI 9 风格悬浮胶囊条：卡片底 + 细描边 + 选中项淡蓝 `badgeBg`，
+ * 不引入 Material NavigationBar，避免它自带的高度/指示器与页面白卡风格打架。
  */
 @Composable
 fun OneXShell(
@@ -59,6 +71,7 @@ fun OneXShell(
                 .padding(horizontal = 18.dp)
         ) {
             Spacer(Modifier.height(12.dp))
+            // 顶部只留品牌；菜单全部移到底部
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -68,53 +81,141 @@ fun OneXShell(
                     style = MaterialTheme.typography.headlineSmall,
                     color = ox.textPrimary
                 )
-                Spacer(Modifier.weight(1f))
-                // 顶部单行放得下：OneX 约 78dp + 两个菜单约 210dp，手机宽度 360dp 起仍有余量
-                HomeTabBar(selected = selected, onSelect = onSelect, modifier = Modifier.width(218.dp))
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 content()
             }
+            Spacer(Modifier.height(8.dp))
+            OneXBottomNav(
+                selected = selected,
+                onSelect = onSelect,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
 
 @Composable
-private fun HomeTabBar(
+private fun OneXBottomNav(
     selected: HomeTab,
     onSelect: (HomeTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ox = LocalOneXColors.current
-    val track = RoundedCornerShape(50)
+    val barShape = RoundedCornerShape(28.dp)
     Row(
         modifier = modifier
-            .height(42.dp)
-            .background(ox.buttonSoft, track)
-            .padding(3.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .height(66.dp)
+            .background(ox.card, barShape)
+            .border(1.dp, ox.cardBorder, barShape)
+            .padding(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         HomeTab.entries.forEach { tab ->
             val active = tab == selected
-            Box(
+            val itemShape = RoundedCornerShape(22.dp)
+            Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
-                    .background(if (active) ox.card else Color.Transparent, track)
-                    .then(if (active) Modifier.border(1.dp, ox.cardBorder, track) else Modifier)
+                    .height(56.dp)
+                    .background(if (active) ox.badgeBg else Color.Transparent, itemShape)
                     .selectable(
                         selected = active,
                         role = Role.Tab,
                         onClick = { if (!active) onSelect(tab) }
-                    ),
-                contentAlignment = Alignment.Center
+                    )
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
+                BottomNavIcon(tab = tab, color = if (active) ox.accent else ox.textSecondary)
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = tab.label,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (active) ox.accent else ox.textSecondary,
                     maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 两枚自绘线性图标（24dp 内，跟随文字选中色）：
+ *   实时窗 → 一枚胶囊轮廓（实时窗/Now Bar 的形状）+ 内部一个小点与短杠
+ *   垃圾清理 → 垃圾桶轮廓（盖、桶身、两条竖线）
+ * 用 Canvas 画，不引入 icons 依赖，也不增加额外位图资源。
+ */
+@Composable
+private fun BottomNavIcon(tab: HomeTab, color: Color) {
+    Canvas(modifier = Modifier.size(22.dp)) {
+        val s = 1.8.dp.toPx()
+        val w = size.width
+        val h = size.height
+        when (tab) {
+            HomeTab.REALTIME -> {
+                // 胶囊实时窗
+                val left = w * 0.10f
+                val top = h * 0.28f
+                val rw = w * 0.80f
+                val rh = h * 0.44f
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(left, top),
+                    size = Size(rw, rh),
+                    cornerRadius = CornerRadius(rh / 2f),
+                    style = Stroke(width = s)
+                )
+                val cy = top + rh / 2f
+                drawCircle(color = color, radius = h * 0.075f, center = Offset(left + rh * 0.62f, cy))
+                drawLine(
+                    color = color,
+                    start = Offset(left + rh * 0.95f, cy),
+                    end = Offset(left + rw * 0.76f, cy),
+                    strokeWidth = s,
+                    cap = StrokeCap.Round
+                )
+            }
+            HomeTab.CLEANER -> {
+                // 垃圾桶：盖 + 提手 + 桶身 + 两条内线
+                drawLine(
+                    color = color,
+                    start = Offset(w * 0.20f, h * 0.28f),
+                    end = Offset(w * 0.80f, h * 0.28f),
+                    strokeWidth = s,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(w * 0.40f, h * 0.20f),
+                    end = Offset(w * 0.60f, h * 0.20f),
+                    strokeWidth = s,
+                    cap = StrokeCap.Round
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.25f, h * 0.34f),
+                    size = Size(w * 0.50f, h * 0.50f),
+                    cornerRadius = CornerRadius(3.dp.toPx()),
+                    style = Stroke(width = s)
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(w * 0.41f, h * 0.45f),
+                    end = Offset(w * 0.41f, h * 0.73f),
+                    strokeWidth = s,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(w * 0.59f, h * 0.45f),
+                    end = Offset(w * 0.59f, h * 0.73f),
+                    strokeWidth = s,
+                    cap = StrokeCap.Round
                 )
             }
         }
