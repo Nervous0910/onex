@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.43` / versionCode `81`（手机已装 0.10.43，只装主用户；通知规则 v26；清理规则 v1；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.44` / versionCode `82`（手机已装 0.10.44，只装主用户；通知规则 v26；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -144,6 +144,25 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   （APK **12,946,813 B**，sha256 前 16 位 `EBF84C918C99A8D9`）；手机 `pm install -r --user 0` 成功
   （0.10.37 / 75，lastUpdateTime 20:19:45；user0 installed、user96 未装）；`files/rules.json` 读回 v25；
   图标设置保持 0；pid 4392；文件持续写入、last_result=跳过包名；实拍 `design/screens/0.10.37-oneui9.png`。
+
+### 整体撤回清理垃圾功能，恢复单页实时窗（0.10.44 / 82，2026-12-24 晚）
+
+用户：「算了，把清理垃圾功能删掉」。
+
+**撤回内容**
+
+- 删除源码：`CleanerRules.kt` / `CleanerEngine.kt` / `CleanerStore.kt` / `CleanerScreen.kt` / `OneXShell.kt`（导航壳与 `HomeTab` 一并无用）；`app/src/debug/` 整个删除（`CleanerSelfTestReceiver.kt` + debug `AndroidManifest.xml`）。
+- 删除资源：`assets/cleaner_rules.json`；删除清理文档 `CLEANUP.md`、`CLEANUP_RESEARCH_SCOPE.md`；删除清理/双菜单期间截图 `0.10.39-cleaner*`、`0.10.41-*`、`0.10.42-*`、`0.10.43-nav-held.png`（都在 git 历史里，可回溯）。清理功能的代码与规则留在 git 历史 `0.10.39–0.10.43` 的提交中。
+- `AndroidManifest.xml` 去掉 `MANAGE_EXTERNAL_STORAGE`；只保留 `POST_NOTIFICATIONS`、`POST_PROMOTED_NOTIFICATIONS`、`QUERY_ALL_PACKAGES`。App 不再申请「所有文件访问权限」。
+- 界面回到单页：删除 `OneXShell` 的 `实时窗 | 垃圾清理` 同级菜单与底部悬浮导航；`MainScreen.kt` 自己提供渐变背景 + `systemBarsPadding` + 18dp 水平边距 + 顶部 **OneX** 品牌；下面保留 0.10.40 降噪后的实时窗（状态行、两张总开关、场景单卡紧凑行、App 两行、滚动末尾维护小卡）。`MainActivity.kt` 直接渲染 `MainScreen`，去掉 CleanerStore/page/rememberSaveable/open_cleaner 等痕迹；通知监听、BridgeListener、规则 v26 与所有实时窗回调未改。
+- 版本 0.10.44 / 82。
+
+**验证**
+
+- `_sim_ui.py` **32 PASS**（重写：`app/src` 全量文本扫描清理/导航符号 0 残留、assets 只剩 `rules.json`、清理/导航截图全删、Manifest 无 MANAGE、MainActivity/MainScreen 单页结构与回调完整、版本 82）；`_sim_v26.py` **129 PASS**。
+- CI：commit `64b535d`，run **51588947542** 成功；release `v0.10.44`，APK **12,947,057 B**，sha256 `4663D5EEE237B31536CA0201D994ACB4A3C3A8A4B5FAC71230CD19422771F76E`。
+- 真机已装 0.10.44 / 82：`dumpsys package` 中没有 `MANAGE_EXTERNAL_STORAGE`；`appops get com.ljf.onex MANAGE_EXTERNAL_STORAGE` → `default`；删掉 App 里的撤回前测试产物 `files/cleaner_selftest.txt`、`files/cleaner_realscan.txt`、`files/cleaner_quarantine.json`（后两项本就不存在），`Android/data/com.ljf.onex/files/` 为空、无 `cleaner_trash`；BridgeListener 仍绑定（dumpsys 4 处）、`files/rules.json` v26、`forward_enabled=true`、`record_enabled=true`、新进程 pid 8381 正常、通知样本持续写入；实拍 `design/screens/0.10.44-realtime.png`（顶部 OneX、无底部导航/无清理入口/无底部按键），手机回桌面熄屏。
+- 清理功能期间从未在真实用户数据上执行删除；撤回时只删除 App 自测产物与功能代码，用户规则/通知样本/权限偏好保留。
 
 ### 底部导航按住时的矩形阴影 → 按胶囊圆角裁剪（0.10.43 / 81，2026-12-24 晚）
 
