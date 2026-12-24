@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.38` / versionCode `76`（手机已装 0.10.38，只装主用户；规则 v26；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.39` / versionCode `77`（手机已装 0.10.39，只装主用户；通知规则 v26；清理规则 v1；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -144,6 +144,28 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   （APK **12,946,813 B**，sha256 前 16 位 `EBF84C918C99A8D9`）；手机 `pm install -r --user 0` 成功
   （0.10.37 / 75，lastUpdateTime 20:19:45；user0 installed、user96 未装）；`files/rules.json` 读回 v25；
   图标设置保持 0；pid 4392；文件持续写入、last_result=跳过包名；实拍 `design/screens/0.10.37-oneui9.png`。
+
+### 清理空间：三级风险 + 类型分类 + APP 专属规则 + 可恢复隔离区（0.10.39 / 77，清理规则 v1，2026-12-24 晚）
+
+用户要求：给 OneX 加清理手机垃圾功能；垃圾要分级（完全不敏感 vs 敏感：聊天记录/照片/视频/文档等）；大类：① 单纯软件数据垃圾 ② 应用程序专属规则（微信/QQ 等，要参考网上规则）③ 垃圾类型分类（文档/歌曲/照片/视频/安装包等格式）；参考市面受好评的清理软件与专属规则。
+
+**做了什么**
+
+- 入口：首页「OneX」右上角 **垃圾清理 ›** → 「清理空间」页（左上角 ‹ 实时窗 返回）。新增 `CleanerRules.kt` / `CleanerEngine.kt` / `CleanerStore.kt` / `CleanerScreen.kt` / `assets/cleaner_rules.json`（v1）/ `src/debug/.../CleanerSelfTestReceiver.kt`；`MainActivity` 两页切换（`--ez open_cleaner true` 可直达），`MainScreen` 入口；清单加 `MANAGE_EXTERNAL_STORAGE`。
+- 三级 + 默认：**safe**（不敏感、可重建，默认勾）／**review**（安装包、压缩包、未完成下载、空文件夹，默认不勾）／**sensitive**（照片/视频/音频/文档 + 微信/QQ/Telegram 保存内容，默认不勾，勾选后红色二次确认）。文件先移到 OneX 自己的隔离区（`Android/data/com.ljf.onex/files/cleaner_trash` + `files/cleaner_quarantine.json`），可「恢复全部」（原位已有文件则加 `(恢复)` 后缀），点「彻底删除隔离区」并确认才真正释放空间。
+- 通用 6 条：缩略图、cache 目录、临时文件、日志、跨平台残留（safe）；未完成下载（review）。空文件夹单列 review：只收嵌套的、跳过 `Android/` 占位目录、只删仍为空的。
+- APP 专属 9 条生效：ReadEra `ReadEra/Covers` → safe；QQ `Tencent/msflogs`、`tencent/msflogs`、`Tencent/tbs`、`Tencent/MobileQQ/log` → safe；京东 `JDIM/cache/image` → safe；微信旧版共享目录 → review；微信保存相册/下载、QQ 接收保存、Telegram 下载媒体、B 站保存视频 → sensitive。调研得到的微信/QQ/Telegram/抖音/淘宝/京东/B 站/支付宝的 `Android/data` 缓存列在 `unavailableRules`（**Android 11+ 即使有 MANAGE_EXTERNAL_STORAGE 也读不到其他 App 的 Android/data、Android/obb、内部缓存**），只能让用户到系统「设置 › 存储」或 App 内清缓存；`pm clear` 绝不用。
+- 类型分类 6 类 78 个扩展名（photo/video/audio/document 敏感；archive/apk review）；界面显示类型内格式分布（如 `JPG 690.0 MB`）；APP 规则先于通用/类型（ReadEra 的 jpg 归安全封面、不算照片）。
+- 调研与文档：`CLEANUP.md`（设计、规则表、市场调研、来源、验证、限制）；`CLEANUP_RESEARCH_SCOPE.md`（Android 17 权限边界）。参考 SD Maid SE、Files by Google、Avast Cleanup、三星 Device Care、腾讯手机管家，以及 SD Maid 隐藏缓存库 / WeChatFilter / MobileQQFilter / TelegramFilter、QQCleaner 等。
+- 安全：扫描只读；跳过 `Android/data`、`Android/obb`、`Android/.Trash`、`.Trash`、`LOST.DIR`、`.nomedia`；canonical 路径检查防符号链接越界；`renameTo` → 失败才流拷贝、校验目标完整后才删源；失败保留原文件；无 root/Shizuku/adb shell/MediaStore 绕过。
+
+**验证**
+
+- `_sim_cleaner.py` **110 PASS**；`_sim_v26.py` **129 PASS**。
+- CI run **51578496317**（commit `2af26d7`）成功；release **v0.10.39**，APK **13,065,468 B**，sha256 `7B530F8370CBC4FF6C854788C32663482793E1D6E7507EB147D084F834CB85D9`。
+- 真机装 `0.10.39 / 77`；`appops set --uid com.ljf.onex MANAGE_EXTERNAL_STORAGE allow`（`appops get` → Uid mode allow）。合成树自测 **36 PASS / RESULT ALL PASS**；真实共享存储只读扫描 **4,158 文件 / 14 组**：安全合计 **749,016,405 B ≈ 714.3 MB**（ReadEra 封面 723,496,536 B / 2810 项、缩略图 24,390,709 / 422、日志 1,129,160 / 1）默认全勾；可选 93.8 MB（apk 77,859,820 / 5、压缩包 15,960,698 / 3、空文件夹 165 个）；敏感 3.29 GB（视频 1.60 GB / 41、照片 1.32 GB / 707、音频 315 MB / 41、QQ 206 MB / 6、微信保存 47 MB / 40、文档 30 MB / 19、Telegram 20 MB / 6、微信下载 0.45 MB / 4）。实拍 `design/screens/0.10.39-cleaner.png`、`design/screens/0.10.39-cleaner-scan.png`（714.3 MB、已选 3233 项、0.845 秒，均为实际 Store 状态）。
+- **没有在真实用户数据上执行删除**；只在 App 自己的外部 files 合成目录验证了移动/恢复/彻底删除。隔离区无真实记录残留，`cleaner_selftest*` 合成目录已清。
+- 已知限制：`Android/data`、`Android/obb`、其他 App 内部缓存不可读/不可清；只按组勾选、无逐文件预览；不做重复/相似媒体/大文件专题；媒体走自有隔离区而不是 MediaStore 回收站；隔离区不自动过期；无自定义清理规则导入。
 
 ### 微信通话结束后实时窗没自动退卡（0.10.38 / 76，规则 v26，2026-12-23 深夜）
 
