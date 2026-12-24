@@ -1,14 +1,14 @@
 # OneX 清理空间（Cleaner）
 
-> 当前版本：OneX **0.10.41 / 79**（2026-12-24），清理规则 v1，Android 17 / One UI 9（SM-S9370）实测。
+> 当前版本：OneX **0.10.42 / 80**（2026-12-24），清理规则 v1，Android 17 / One UI 9（SM-S9370）实测。
 > 代码：`CleanerRules.kt`（规则/类型/glob）、`CleanerEngine.kt`（扫描/隔离区）、`CleanerStore.kt`（状态/动作）、
 > `CleanerScreen.kt`（界面）、`assets/cleaner_rules.json`（规则库）、`app/src/debug/.../CleanerSelfTestReceiver.kt`（真机自测，仅 debug 包）。
 > 相关：[CLEANUP_RESEARCH_SCOPE.md](CLEANUP_RESEARCH_SCOPE.md)（Android 17 权限边界调研全文）。
-> 0.10.40/41 界面重构：入口改为 OneX 顶部同级菜单 **实时窗 | 垃圾清理**；清理页取消返回键，三档改为筛选胶囊（见下）。
+> 0.10.40/41 界面重构（清理页取消返回键、三档改筛选胶囊）；**0.10.42 起导航移到底部**：顶部只留 OneX 品牌，底部悬浮胶囊导航 **实时窗 | 垃圾清理**（带图标+选中淡蓝底）。
 
 ## 一、入口与操作
 
-- 入口：OneX 顶部同级菜单 **垃圾清理**（与 **实时窗** 并列，0.10.40 起）；不再有首页角落入口和清理页返回键。
+- 入口：OneX 底部导航 **垃圾清理**（与 **实时窗** 并列；0.10.40 时曾在顶部，0.10.42 起移到底部）；不再有首页角落入口和清理页返回键。
 - 首次使用：页顶红点提示未授权，点「去系统设置开启 ›」跳到系统的「所有文件访问权限」页，打开 OneX 的开关；
   回来自动变成绿点。也支持命令行测试授权：`adb shell appops set --uid com.ljf.onex MANAGE_EXTERNAL_STORAGE allow`。
 - **开始扫描**：后台线程走共享存储，边扫边显示已检查文件数；扫完列出三档结果。扫描只读，绝不删除。
@@ -151,6 +151,11 @@ B 站离线视频、Telegram 已下载媒体都算用户内容（手选/默认�
 
 ## 八、验证（2026-12-24）
 
+- **0.10.42 底部导航复验**：`_sim_ui.py` **46 PASS**（顶部只留 OneX；`OneXBottomNav` 在 `content()` 之后、`Role.Tab`+`selectable`、两枚 Canvas 自绘图标、选中 `badgeBg`、无顶部 HomeTabBar）；
+  `_sim_cleaner.py` 110 PASS、`_sim_v26.py` 129 PASS；CI run **51586060760**（commit `2dc456d`）成功，release `v0.10.42`，APK **13,081,852 B**，
+  sha256 `B4827E9B2BB8092B8A4BB8DEE0744DC85F243C71227941BC00A777C4567F21DC`；真机 0.10.42 / 80，
+  实拍 `design/screens/0.10.42-realtime.png`（实时窗选中）、`0.10.42-cleaner.png`（垃圾清理选中）、`0.10.42-cleaner-scan.png`（底栏+已选条和底部导航共存，4158 文件 / 0.71 秒）。
+  真机 `input tap 1040 2884` 点底部「垃圾清理」、`input tap 399 2884` 点回「实时窗」切换成功；`input tap 720 898` 开始扫描；`CLEANER_SELFTEST` 仍 RESULT ALL PASS；未删真实文件，手机回桌面熄屏。
 - **0.10.41 界面重构复验**：`_sim_ui.py` **43 PASS**、`_sim_cleaner.py` **110 PASS**、`_sim_v26.py` **129 PASS**；
   CI run **51584580029**（commit `3d87f1f`）成功，release `v0.10.41`，APK **13,081,852 B**，
   sha256 `BAAAAA6BEA6793097EA8FD2B16310B16E18C587545BA6A887EBA2BC640317E99`；真机 0.10.41 / 79，

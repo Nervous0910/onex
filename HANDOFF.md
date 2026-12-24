@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.41` / versionCode `79`（手机已装 0.10.41，只装主用户；通知规则 v26；清理规则 v1；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.42` / versionCode `80`（手机已装 0.10.42，只装主用户；通知规则 v26；清理规则 v1；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -144,6 +144,25 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   （APK **12,946,813 B**，sha256 前 16 位 `EBF84C918C99A8D9`）；手机 `pm install -r --user 0` 成功
   （0.10.37 / 75，lastUpdateTime 20:19:45；user0 installed、user96 未装）；`files/rules.json` 读回 v25；
   图标设置保持 0；pid 4392；文件持续写入、last_result=跳过包名；实拍 `design/screens/0.10.37-oneui9.png`。
+
+### 导航移到底部：顶部只留 OneX 品牌，底部悬浮胶囊导航（0.10.42 / 80，2026-12-24 晚）
+
+用户：「整个 App 的导航放到下面」。
+
+**改了什么（只动 `OneXShell.kt` 与版本，页面数据流/回调一行未改）**
+
+- 顶部不再放菜单：`OneXShell` 顶部行只剩 `OneX` 品牌（headlineSmall），下面就是内容区 `Box(weight 1f)`；页面自己的状态行仍在内容最上方。
+- 新增 `OneXBottomNav`（私有）：内容区之后、`systemBarsPadding` 之上放一条 **66dp 悬浮胶囊白条**（`ox.card` + 1dp `cardBorder`，圆角 28dp，内 padding 5dp），里面两枚等宽菜单项（圆角 22dp）。选中项淡蓝底 `ox.badgeBg` + 蓝字/蓝图标（`labelLarge`），未选中透明底 + 灰字灰图标；仍是 `Role.Tab` + `selectable`，点非当前项调 `onSelect(tab)`（只改 `MainActivity` 的 page，切清理刷新 Store）。
+- 新增 `BottomNavIcon`：22dp `Canvas` 自绘线性图标（不引 icons 依赖）——**实时窗**是胶囊轮廓 + 小点 + 短杠，**垃圾清理**是垃圾桶（盖、提手、桶身、两条内线），颜色跟随选中态；文字与图标水平居中排一行。
+- 底部导航与清理页底部「已选 / 清理所选」条共存：清理页的已选条在滚动区之外、底部导航之上；其他页面滚动内容在 weight 区内自然结束在导航上方，不重叠。手势条留白由 `systemBarsPadding` 负责。
+- 版本 0.10.42 / 80。
+
+**验证**
+
+- `_sim_ui.py` **46 PASS**（重写外壳断言：导航在 `content()` 之后、无顶部 `HomeTabBar`/218dp 菜单、`OneXBottomNav` + `Role.Tab` + `selectable` + Canvas 图标 + 选中 `badgeBg`、顶部只留品牌）；`_sim_cleaner.py` **110 PASS**；`_sim_v26.py` **129 PASS**。
+- CI：commit `2dc456d`，run **51586060760** 成功；release `v0.10.42`，APK **13,081,852 B**，sha256 `B4827E9B2BB8092B8A4BB8DEE0744DC85F243C71227941BC00A777C4567F21DC`。
+- 真机已装 0.10.42 / 80（权限保留 appops allow）；实拍 `design/screens/0.10.42-realtime.png`（顶部 OneX、底部导航，实时窗选中）、`0.10.42-cleaner.png`（垃圾清理选中）、`0.10.42-cleaner-scan.png`（点「开始扫描」后 4158 文件 / 0.71 秒；三档胶囊 + 安全列表 + 已选条 + 底部导航同时显示）。
+- 真机实际操作：点底部「垃圾清理」`input tap 1040 2884` 切换成功；点「开始扫描」`input tap 720 898` 得结果；点底部「实时窗」`input tap 399 2884` 切回；退出 HOME + SLEEP 熄屏。`CLEANER_SELFTEST` 仍 **RESULT ALL PASS**（36 项）。未在真实数据上执行清理。
 
 ### 界面重构：OneX 统一外壳 + 同级菜单「实时窗 | 垃圾清理」+ 两页降噪（0.10.41 / 79，2026-12-24 晚）
 
