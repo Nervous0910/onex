@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.42` / versionCode `80`（手机已装 0.10.42，只装主用户；通知规则 v26；清理规则 v1；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.43` / versionCode `81`（手机已装 0.10.43，只装主用户；通知规则 v26；清理规则 v1；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -144,6 +144,21 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
   （APK **12,946,813 B**，sha256 前 16 位 `EBF84C918C99A8D9`）；手机 `pm install -r --user 0` 成功
   （0.10.37 / 75，lastUpdateTime 20:19:45；user0 installed、user96 未装）；`files/rules.json` 读回 v25；
   图标设置保持 0；pid 4392；文件持续写入、last_result=跳过包名；实拍 `design/screens/0.10.37-oneui9.png`。
+
+### 底部导航按住时的矩形阴影 → 按胶囊圆角裁剪（0.10.43 / 81，2026-12-24 晚）
+
+用户：「下方的悬浮胶囊按住不动的时候有一个阴影效果，是一个长方形，与悬浮胶囊的形状看起来太违和了，优化一下」。
+
+**根因（真机按住复现）**
+
+- `input motionevent DOWN 1040 2884` 按住底部「垃圾清理」不松、650ms 后截屏：右侧整个 item 出现一块 **直角灰色矩形**（约 650×210 px，顶到卡片内边距），这就是 Compose `selectable` 的默认 Material 波纹。`Modifier.background(color, itemShape)` 只把底色画成圆角，**没有裁剪交互指示层的绘制**，波纹按整个 item 的矩形边界铺开 → 与胶囊违和。
+- 修法：在 item 的 modifier 链里、`background` 和 `selectable` 之前加 **`.clip(itemShape)`**（22dp 圆角）；波纹/按压反馈被裁成与胶囊一致的圆角底，既保留按下的可感知反馈，又不再出现长方形。只改 `OneXShell.kt`（一行 + `import androidx.compose.ui.draw.clip`），版本 0.10.43 / 81。
+
+**验证**
+
+- `_sim_ui.py` **47 PASS**（新增：`.clip(itemShape)` 必须在 `.background(...badgeBg...)` 与 `.selectable(` 之前）、`_sim_cleaner.py` **110 PASS**、`_sim_v26.py` **129 PASS**。
+- CI commit `8df21c7`，run **51587404606** 成功；release `v0.10.43`，APK **13,081,852 B**，sha256 `4F92F4AABC08C5F6AE9156953B9DE432858FF5C688EFF6D7C306BD02EB8E7CE9`。
+- 真机 0.10.43 / 81 已装；复跑同一按住动作 `input motionevent DOWN 1040 2884` 650ms，截 `design/screens/0.10.43-nav-held.png`：右侧按压底色变成 **与胶囊一致的圆角淡灰 pill**（不再是直角长方形），左侧实时窗仍为选中淡蓝 pill；松手后正常切换到垃圾清理，回 HOME + SLEEP，`mWakefulness=Dozing`。未清理任何真实数据。
 
 ### 导航移到底部：顶部只留 OneX 品牌，底部悬浮胶囊导航（0.10.42 / 80，2026-12-24 晚）
 

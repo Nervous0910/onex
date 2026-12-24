@@ -1,6 +1,6 @@
 # OneX 清理空间（Cleaner）
 
-> 当前版本：OneX **0.10.42 / 80**（2026-12-24），清理规则 v1，Android 17 / One UI 9（SM-S9370）实测。
+> 当前版本：OneX **0.10.43 / 81**（2026-12-24），清理规则 v1，Android 17 / One UI 9（SM-S9370）实测。
 > 代码：`CleanerRules.kt`（规则/类型/glob）、`CleanerEngine.kt`（扫描/隔离区）、`CleanerStore.kt`（状态/动作）、
 > `CleanerScreen.kt`（界面）、`assets/cleaner_rules.json`（规则库）、`app/src/debug/.../CleanerSelfTestReceiver.kt`（真机自测，仅 debug 包）。
 > 相关：[CLEANUP_RESEARCH_SCOPE.md](CLEANUP_RESEARCH_SCOPE.md)（Android 17 权限边界调研全文）。
@@ -151,6 +151,9 @@ B 站离线视频、Telegram 已下载媒体都算用户内容（手选/默认�
 
 ## 八、验证（2026-12-24）
 
+- **0.10.43 底部导航按压修复**：`_sim_ui.py` **47 PASS**（新增 `.clip(itemShape)` 在 background/selectable 之前的断言）；CI run **51587404606**（commit `8df21c7`）成功，release `v0.10.43`，
+  APK **13,081,852 B**，sha256 `4F92F4AABC08C5F6AE9156953B9DE432858FF5C688EFF6D7C306BD02EB8E7CE9`；真机按住 650ms 截屏 `design/screens/0.10.43-nav-held.png`：
+  原直角矩形灰色波纹变为胶囊圆角按压底；松手切页正常。
 - **0.10.42 底部导航复验**：`_sim_ui.py` **46 PASS**（顶部只留 OneX；`OneXBottomNav` 在 `content()` 之后、`Role.Tab`+`selectable`、两枚 Canvas 自绘图标、选中 `badgeBg`、无顶部 HomeTabBar）；
   `_sim_cleaner.py` 110 PASS、`_sim_v26.py` 129 PASS；CI run **51586060760**（commit `2dc456d`）成功，release `v0.10.42`，APK **13,081,852 B**，
   sha256 `B4827E9B2BB8092B8A4BB8DEE0744DC85F243C71227941BC00A777C4567F21DC`；真机 0.10.42 / 80，
