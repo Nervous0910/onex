@@ -168,7 +168,7 @@ object CleanerRules {
      * glob → 正则。只支持清理规则用到的 `**`、`*`、`?`：
      *   两个星号后跟斜杠：匹配零层或多层目录；单独两个星号：任意字符；一个星号：只在一层内；问号：一个非 / 字符。
      * 例：两个星号 + 斜杠 + cache + 斜杠 + 两个星号 能匹配 cache/a.tmp 也能匹配 Download/app/cache/x/y.bin；
-     *     `ReadEra/Covers/**` 只匹配该目录之下的文件。
+     * 例：ReadEra 的 Covers 目录下所有文件只匹配该目录之下的路径（不匹配其它目录的同名文件）。
      */
     internal fun globToRegex(glob: String): Regex {
         val sb = StringBuilder("^")

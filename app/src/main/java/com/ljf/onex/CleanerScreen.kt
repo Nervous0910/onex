@@ -132,7 +132,7 @@ fun CleanerScreen(
             Spacer(Modifier.height(12.dp))
 
             // 总览卡
-            SoftCard(shape = RoundedCornerShape(30.dp)) {
+            CleanSoftCard(shape = RoundedCornerShape(30.dp)) {
                 Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                     if (state.scanned) {
                         Text(
@@ -185,7 +185,7 @@ fun CleanerScreen(
                         },
                         onClick = onScan,
                         modifier = Modifier.fillMaxWidth(),
-                        kind = PillKind.Primary,
+                        kind = CleanPillKind.Primary,
                         enabled = idle
                     )
                     if (state.scanned && state.groups.isNotEmpty()) {
@@ -217,7 +217,7 @@ fun CleanerScreen(
 
             if (state.quarantineCount > 0) {
                 Spacer(Modifier.height(10.dp))
-                SoftCard(shape = RoundedCornerShape(24.dp)) {
+                CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
                             text = "隔离区：${state.quarantineCount} 项 · ${humanClean(state.quarantineBytes)}",
@@ -236,14 +236,14 @@ fun CleanerScreen(
                                 text = "恢复全部",
                                 onClick = onRestoreAll,
                                 modifier = Modifier.weight(1f),
-                                kind = PillKind.Glass,
+                                kind = CleanPillKind.Glass,
                                 enabled = idle
                             )
                             OnePillButton(
                                 text = "彻底删除隔离区",
                                 onClick = { showEmptyConfirm = true },
                                 modifier = Modifier.weight(1f),
-                                kind = PillKind.Soft,
+                                kind = CleanPillKind.Soft,
                                 enabled = idle
                             )
                         }
@@ -296,7 +296,7 @@ fun CleanerScreen(
                 }
 
                 Spacer(Modifier.height(2.dp))
-                SoftCard(shape = RoundedCornerShape(24.dp)) {
+                CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
                             text = "清理范围与安全说明",
@@ -346,7 +346,7 @@ fun CleanerScreen(
                     OnePillButton(
                         text = "清理所选",
                         onClick = { showCleanConfirm = true },
-                        kind = PillKind.Primary,
+                        kind = CleanPillKind.Primary,
                         enabled = idle && state.selectedCount > 0
                     )
                 }
@@ -522,7 +522,7 @@ private fun CleanGroupCard(row: CleanGroupRow, enabled: Boolean, onToggle: () ->
     } else {
         "${humanClean(row.totalBytes)} · ${row.count} 项"
     }
-    SoftCard(shape = RoundedCornerShape(24.dp)) {
+    CleanSoftCard(shape = RoundedCornerShape(24.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.Top
@@ -653,7 +653,7 @@ private fun CleanCheck(checked: Boolean, enabled: Boolean, onToggle: () -> Unit)
 }
 
 @Composable
-private fun SoftCard(
+private fun CleanSoftCard(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(28.dp),
     content: @Composable ColumnScope.() -> Unit
@@ -668,14 +668,14 @@ private fun SoftCard(
     )
 }
 
-private enum class PillKind { Primary, Glass, Soft }
+private enum class CleanPillKind { Primary, Glass, Soft }
 
 @Composable
 private fun OnePillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    kind: PillKind = PillKind.Glass,
+    kind: CleanPillKind = CleanPillKind.Glass,
     enabled: Boolean = true
 ) {
     val ox = LocalOneXColors.current
@@ -683,7 +683,7 @@ private fun OnePillButton(
     val m = modifier.height(48.dp)
     val padding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
     when (kind) {
-        PillKind.Primary -> Button(
+        CleanPillKind.Primary -> Button(
             onClick = onClick,
             modifier = m,
             shape = shape,
@@ -698,7 +698,7 @@ private fun OnePillButton(
         ) {
             Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
-        PillKind.Glass -> OutlinedButton(
+        CleanPillKind.Glass -> OutlinedButton(
             onClick = onClick,
             modifier = m,
             shape = shape,
@@ -713,7 +713,7 @@ private fun OnePillButton(
         ) {
             Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
-        PillKind.Soft -> Button(
+        CleanPillKind.Soft -> Button(
             onClick = onClick,
             modifier = m,
             shape = shape,
