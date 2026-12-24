@@ -364,15 +364,24 @@ class BridgeListener : NotificationListenerService() {
     }
 
     private fun record(sbn: StatusBarNotification, title: String, text: String) {
+        val pkg = sbn.packageName ?: ""
         val n = sbn.notification ?: return
         val e = n.extras ?: return
 
         // 给界面维护一份「见过哪些 App」的索引，界面按最近活跃排序用它
-        PackageIndex.record(applicationContext, sbn.packageName ?: "", title)
+        PackageIndex.record(applicationContext, pkg, title)
+
+        // 0.10.45：整包跳过 / 通道跳过的通知不写 JSONL 样本。
+        // 它们永远不会上岛，也没有任何场景会命中；此前 Karing 这类包每秒刷新一次，
+        // 让样本文件里 92% 的字节（36,772 行里 34,480 行）全是永远被拒绝的记录。
+        // 这里仍先更新 PackageIndex，所以界面「各 App 的规则状态」列表不受影响；
+        // 判定历史仍由 rememberDecision 记录。规则加载失败时 isHardSkipped=false，照旧保留样本。
+        runCatching { RuleEngine.ensureLoaded(this) }
+        if (RuleEngine.isHardSkipped(pkg, n.channelId)) return
 
         val json = JSONObject()
         json.put("ts", System.currentTimeMillis())
-        json.put("pkg", sbn.packageName ?: "")
+        json.put("pkg", pkg)
         json.put("id", sbn.id)
         json.put("channel", n.channelId ?: "")
         json.put("category", n.category ?: "")
@@ -396,17 +405,12 @@ class BridgeListener : NotificationListenerService() {
         json.put("srcMetricStyle", e.getString(Notification.EXTRA_TEMPLATE)?.endsWith("MetricStyle") == true)
         // A4 阶段模型：记下这条通知的场景阶段（index/count）——审计/调参用
         runCatching {
-            RuleEngine.ensureLoaded(this)
-            val recordPkg = sbn.packageName ?: ""
-            // 整包跳过 / 通道跳过永远不会上岛，没必要为它再跑一遍全部场景正则（Karing 每天数万条）
-            if (!RuleEngine.isHardSkipped(recordPkg, n.channelId)) {
-                val pm = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
-                val ong = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
-                val sc = RuleEngine.matchEnabledScene(this, recordPkg, title, text, n.category, pm > 0, ong)
-                sc?.stageOf(title, text)?.let { st ->
-                    json.put("stageIndex", st.index)
-                    json.put("stageCount", st.count)
-                }
+            val pm = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+            val ong = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            val sc = RuleEngine.matchEnabledScene(this, pkg, title, text, n.category, pm > 0, ong)
+            sc?.stageOf(title, text)?.let { st ->
+                json.put("stageIndex", st.index)
+                json.put("stageCount", st.count)
             }
         }
         val actionsArr = JSONArray()

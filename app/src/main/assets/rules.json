@@ -1,5 +1,5 @@
 {
-  "version": 26,
+  "version": 27,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -287,7 +287,13 @@
         "骑手距您",
         "正在派送",
         "正在送往",
-        "骑手已取餐"
+        "骑手已取餐",
+        "已送达",
+        "送达图片",
+        "配送超时",
+        "出餐超时",
+        "出餐进度",
+        "配送进度"
       ],
       "shortTextPatterns": [
         "\\d+\\s*小时(?:\\s*\\d+\\s*分)?|\\d+\\s*分钟",
@@ -344,9 +350,12 @@
   "skipChannels": [
     "com.sec.android.gallery3d/QuickDeleteService",
     "moe.shizuku.privileged.api/maxhz_background_v2",
-    "moe.shizuku.privileged.api/AdbStartWorker"
+    "moe.shizuku.privileged.api/AdbStartWorker",
+    "com.sec.android.app.camera/post_process_notichannel",
+    "com.samsung.android.sm_cn/PWRSHAREONGOING_SEP12"
   ],
   "note23": "v24（2026-12-22 晚）：规则引擎新增按通知通道过滤 skipChannels（条目格式 包名/通道ID；通道 ID 只在包内唯一，必须带包名；在 skipPackages 之后、skipKeywords 之前生效，命中理由「跳过通知通道：…」；界面按 App 汇总时没有具体通知通道，不参与这一层）。\nPlay：实测本机 Play 商店 55.1.15，自动更新与手动安装（22:14:11 Google 翻译）都是 channel=maintenance-v2 / id=-56862258 / 正在下载 / 取消+管理通知 / 同一套进度字段，通道无法区分手动与自动。按用户选择「保留手动 Play 下载」，把 com.android.vending 移出 skipPackages（手动恢复上岛，自动更新也会恢复上岛）。\n已改用通道过滤的噪声：com.sec.android.gallery3d/QuickDeleteService（删截图进度，从整包跳过改为只挡该通道，保留相册其它通知）、moe.shizuku.privileged.api/maxhz_background_v2（MaxHz 后台自述）、moe.shizuku.privileged.api/AdbStartWorker（正在启动 Shizuku）；后两条原 skipKeywords 仍保留作兜底。",
   "note24": "v25（2026-12-23 晚，第二轮样本审计）：新时段 4,494 条（12-22 22:17 → 12-23 20:04）中，Telegram 的英文登录码「Telegram:Login code: 590948. Do not give this code...」被旧规则拒绝（旧 OTP 只识别中文验证码词、otp/OTP、verification code/security code/passcode，且大小写敏感）。全局 valuePatterns[0] 与 code 场景 valuePatterns[0] / shortTextPatterns[0] 的英文码词扩为大小写不敏感：login / log-in / sign-in / access / one-time / authentication / confirmation / verification / security + code 及 passcode；并允许英文「code is 123456」的 is 连接、码至少含一位数字（避免把 is required 这种说明词当码）。实测命中并短文本抽到 590948，中文验证码两条及英文其它写法仍正常；Your verification code is 123456 也能抽到。另：本时段 23 条会转发里 17 条是我们自己测试 Google 翻译的手动下载，非日常噪声；QQ「C4 shielding」等仍被正确拒绝。",
-  "note25": "v26（2026-12-23 晚）：微信视频通话中通知（title=老婆，text=视频通话中，category 为空）旧 call 场景关键词只有「语音通话中/正在通话/邀请你语音通话」，没命中 → 落到 auto 槽（id 7988）而不是 call 槽。call.keywords 补「视频通话中」「邀请你视频通话」，视频通话与语音通话同走 call 场景。另：退卡失败的根因不是规则，是 OneX 进程重启后内存里的转发槽登记表丢失（详见 HANDOFF 0.10.38）。"
+  "note25": "v26（2026-12-23 晚）：微信视频通话中通知（title=老婆，text=视频通话中，category 为空）旧 call 场景关键词只有「语音通话中/正在通话/邀请你语音通话」，没命中 → 落到 auto 槽（id 7988）而不是 call 槽。call.keywords 补「视频通话中」「邀请你视频通话」，视频通话与语音通话同走 call 场景。另：退卡失败的根因不是规则，是 OneX 进程重启后内存里的转发槽登记表丢失（详见 HANDOFF 0.10.38）。",
+  "note26": "v27（2026-12-24 晚，第三轮样本审计）：全量 36,772 条按 v26 复算会转 899 条。新时段 3,558 条（12-23 20:20→12-24 21:14）会转 221 条。① 新增 skipChannels：com.sec.android.app.camera/post_process_notichannel（相机「改善照片…」常驻处理中，5 条像系统后台状态，和之前跳过相册 QuickDeleteService 同类）、com.samsung.android.sm_cn/PWRSHAREONGOING_SEP12（「共享手机的电量」充电常驻状态，3 条，和系统充电一样不该占实时窗）。② delivery.keywords 补「已送达 / 送达图片 / 配送超时 / 出餐超时 / 出餐进度 / 配送进度」：新时段淘宝闪购「订单已送达」（2 条）与「骑士:送达图片」（2 条）、京东「商家出餐进度提醒（超时）」「订单配送进度提醒（超时）」各 1 条此前被拒；补后这些订单末端/异常状态会进外卖场景。③ 保持不转的噪声：微信/QQ 聊天、营销支付宝积分/红包、京东白条提额、评价提醒（skipKeywords:评价）、天气、反诈短信、Play 推广等；退款成功提醒暂不加（1 条，语义不属于外卖/快递，以免把「退款成功」误伤到聊天）。"
 }
