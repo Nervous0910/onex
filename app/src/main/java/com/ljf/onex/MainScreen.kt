@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
@@ -51,8 +53,9 @@ import androidx.compose.ui.unit.dp
 private const val APP_GROUP_SIZE = 5
 
 /**
- * 「实时窗」页（0.10.40 重构后）：OneX 外壳的 OneX 品牌 + 顶部两枚同级菜单由 OneXShell 统一负责，
- * 这里不再有自己的一级大标题、返回键或进入清理页的入口按钮。
+ * 「实时窗」页（0.10.44 撤回清理功能后独立成单页）：外壳由本页自己提供——
+ * 顶部只有 OneX 品牌，下面依次是状态、总开关、场景卡、App 规则与规则维护。
+ * 保留 0.10.40 的降噪排版：场景合并成一张紧凑卡、App 两行、维护按钮收在滚动末尾。
  *
  * 信息层级从「所有东西都是大白卡」压成三层：
  *   1. 一行运行状态（通知使用权 / 规则版本）
@@ -76,10 +79,29 @@ fun MainScreen(
     onNotificationAccess: () -> Unit
 ) {
     val ox = LocalOneXColors.current
+    val background = Brush.verticalGradient(listOf(ox.pageTop, ox.pageMid, ox.pageBottom))
     val appGroups = remember(state.apps) { state.apps.chunked(APP_GROUP_SIZE) }
     val listScroll = rememberScrollState()
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(background)
+            .systemBarsPadding()
+            .padding(horizontal = 18.dp)
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "OneX",
+                style = MaterialTheme.typography.headlineSmall,
+                color = ox.textPrimary
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
