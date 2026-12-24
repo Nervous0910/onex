@@ -46,7 +46,7 @@ class CleanRule(
     val patterns: List<String>,
     val note: String
 ) {
-    private val regexes: List<Regex> = patterns.map { globToRegex(it) }
+    private val regexes: List<Regex> = patterns.map { CleanerRules.globToRegex(it) }
 
     fun matches(relPath: String): Boolean = regexes.any { it.matches(relPath) }
 
