@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -121,6 +122,10 @@ private fun OneXBottomNav(
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp)
+                    // 关键：先按胶囊圆角裁剪，再挂 selectable 的按压波纹。
+                    // 不加 clip 时默认 Material 波纹只会被裁成整个 item 的矩形，
+                    // 按住不动就会出现一块长方形灰色阴影，与胶囊形状违和（0.10.42 实拍复现）。
+                    .clip(itemShape)
                     .background(if (active) ox.badgeBg else Color.Transparent, itemShape)
                     .selectable(
                         selected = active,
