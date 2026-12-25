@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.45` / versionCode `83`（手机已装 0.10.45，只装主用户；通知规则 v27；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.46` / versionCode `84`（手机已装 0.10.46，只装主用户；通知规则 v28；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,17 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第四轮小修：快递发货进度不上窗（0.10.46 / 84，规则 v28，2026-12-25 晚）
+
+用户 20:38 发来京东「发货通知（已发货…预计送达时间为…）」截图：快递发货这种不用上窗；有用的是到快递站需要去领、或者签收，已发货不像送外卖那么重要。完整记录 **`ROUND4_REVIEW.md`**。
+
+- 样本（20:41 拉取）：**37,018 条**，12-15 23:14 → 12-25 20:39，14,168,666 B，解析失败 0；上轮清理后 36,791 行，本轮新增 227 行。v27 复算全量 917 转发 / 新时段 227 条中 17 条。命中：12-25 20:37 京东 `com.jingdong.app.mall` / channel `618` / 标题「发货通知」，被 `delivery` 的「已发货」「预计送达」命中；旧转发槽有 `delivery|com.jingdong.app.mall` nid 2255，已用 `DISMISS_CAPSULE` 撤掉。
+- **v28**：`skipKeywords` 加 `已发货/已揽收/已发出/已出库/运输中`（38→40）；`delivery.keywords` 去 `已发货/已揽收`、补 `已签收/签收成功/本人签收/代签收/被签收/已妥投/已代收/已入库/代收点`（24→31），同步 `shortTextPatterns` 与第 5 阶段。待取件原有；取件码/驿站/丰巢/快递柜仍由 code 场景优先。外卖全过程与「派送中…」（最后一段上门配送）保留；「待领取」是营销高频词故意不加；微信聊天/服务号摘要不动。顺带去掉 `transit.keywords` 的裸「晚点」：样本里微信「好的  我晚点回去核对下[抱拳]」曾被误判为出行场景。
+- 回放（当前 37,018 条）：917 → **915**；新时段 17 → **15**；逐条 diff 只有京东发货通知与那条误判聊天。`_sim_v28.py` **194 PASS**；`_sim_ui.py` 版本断言更新后 **32 PASS**。
+- 发布：**0.10.46 / 84**，commit `843a87d`，CI run **51787544482** 成功；release `v0.10.46`，APK **12,948,353 B**，sha256 `eb948d2c4eafc7eb922d81c370ab3e750398bc019832fa239447a1e46db870cb`。首份并行下载哈希不符被安装器拒绝，分块 Range 直连重下并核对 release digest 后才安装（坏包未装）。
+- 真机：`pm install -r --user 0` 成功（0.10.46/84，21:31:00）；v28 sha256 `176c0b05…1c87` 与仓库一致。临时规则 v9028（仅放开 shell）验证：发货通知 → `不转发 · 跳过关键词：已发货`；菜鸟驿站取件码 → `转发 · 场景：验证码 / 取件码`、短文本 `12-3-456`、id 6662；订单本人签收 → `转发 · 场景：外卖 / 快递`、短文本 `本人签收`、id 5773；骑手已接单 → 仍走 delivery（槽位与短文本 `已接单`）。逐项撤卡后 `forwarded_slots=[]`、活动 OneX 通知 0。恢复正式 v28 后删掉样本里 4 条 shell 合成行（保留真实新微信 1 条），最终 **37,019 行 / 14,169,041 B**，无 shell 行。
+- 截图 `design/screens/0.10.46-realtime.png` 用 scrcpy 虚拟显示器拍摄（逻辑 id 8 / SF 大 id，**先 `input -d 8 keyevent KEYCODE_WAKEUP`** 否则虚拟屏 state OFF 全黑；不动主屏，主屏 dozing）：显示「规则 v28（用户规则）」「外卖 / 快递 按 31 个关键词 · 按 5 个阶段」。已 kill 虚拟屏，临时文件和测试通知均清理。附带说明：测试命中计入 SceneStats（code +1、delivery +2），只影响界面 24h 次数，不影响规则。
 
 ### 第二轮样本审计 + 本体优化（0.10.37 / 75，规则 v25，2026-12-23 晚）
 
