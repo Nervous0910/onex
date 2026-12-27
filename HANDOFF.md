@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.46` / versionCode `84`（手机已装 0.10.46，只装主用户；通知规则 v28；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.48` / versionCode `86`（手机已装 0.10.48，只装主用户；通知规则 v30；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,19 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第五轮通知样本审计 + 本体优化（0.10.48 / 86，规则 v30，2026-12-27 下午）
+
+用户：「分析通知样本，优化规则 / 软件本体同样检查优化」。完整记录 **`ROUND5_REVIEW.md`**。
+
+- 起点手机 0.10.46/84、规则 v28；拉取 `files/notifications.jsonl` **37,105 条 / 14,209,224 B**（12-15 23:14 → 12-27 14:12，坏行 0）；上轮清理后 37,019 行，本轮新增 **86 行**。v28 复算全量 939 转发（2.5%）、新时段 86 条中 24 条。
+- **规则 v29（0.10.47 / 85，commit `bc6021e`）**：① `skipKeywords` 去掉一刀切「评价」（40→39）——京东 12-27 10:23「送达提醒 / 您的1个订单已送达…期待您分享商品评价与购物心得」被它误伤；移除后全样本 13 条「评价」命中里 10 条仍自然拒绝、只有这条京东送达放行。② `delivery.keywords` 加「已经送出 / 订单已送出」（31→33）——补 12-25 21:51、12-26 19:04 淘宝闪购 2 条。③ `skipChannels` 加 `com.samsung.android.onetouch/collection_running`（5→6）——智能收藏「正在运行…」瞬时状态；蓝果鉴「正在准备后台任务」带暂停下载动作保留。Play/三星商店/Komi Store 下载、微信通话等照旧保留。
+- **规则 v30（0.10.48 / 86，commit `4508d65`）**：纯展示修复。v29 放行的「已送达/已经送出/超时」未进 `delivery.shortTextPatterns`，胶囊会退回正文前 10 字；补 已送达/送达图片/已经送出/订单已送出/即将送达/预计送达/已出餐/正在派送/正在送往/超时，`stages[3]` 加 已经送出/订单已送出 并去重复派送中。回放 v28 939 → v30 **941**；新时段 24 → **26**（+淘宝2、+京东1、−智能收藏1）；转发集合不再变。`_sim_v29.py` 218 PASS、`_sim_v30.py` **229 PASS**、`_sim_ui.py` **32 PASS**。
+- **本体（0.10.47 起）**：`BridgeListener.record()` 在 PackageIndex.record 后、ensureLoaded/isHardSkipped 前，取 `bigText/subText`，若 title/text/bigText/subText 四段全空直接 return（JSON 后文复用这两个变量）。全样本这类空通知 **322 行 / 103,150 B（0.9%）**；新 86 行中 6 行 / 1,975 B（占该时段字节 4.9%）。真机临时规则 v9030 下发 `cmd notification post -t '' r5blank ' '` 被投递后，样本保持 37,136 行 / 14,224,260 B / mtime 不变；4 条非空测试通知正常入样。
+- **发布**：0.10.47/85 → release `v0.10.47` APK 12,965,381 B sha `27ccf865…` CI `52067910835`；最终 **0.10.48/86**，CI run **52068650888** 成功，release `v0.10.48` APK **12,965,693 B** sha256 `63814462b00f8ea8f415bcc6171be79208555e011cdfaad3277baa9b881fc05d`；`pm install -r --user 0` 成功（versionName 0.10.48 / versionCode 86，lastUpdateTime 14:34:56），`files/rules.json` v30 sha256 `362f725b2c1bf0afdcf538fd7d6531aaa666790f65861959921e38486e36beb6` 与仓库一致。
+- **真机验证**（临时规则 v9030 仅放开 shell；真实 Play 下载槽 `download|com.android.vending` nid 2638 全程保留）：发货通知 → 不转发 · 跳过关键词：已发货；淘宝闪购「订单已经送出」→ 转发 · 外卖 / 快递，短文本 **已经送出**、nid 5773；京东送达提醒 → 转发，短文本 **已送达**；配送超时 → 短文本 **超时**；每项后 `DISMISS_CAPSULE` 清自己的槽。正式 v30 已恢复并读回 sha256。测试后样本 37,137 行，仅删 4 条 `com.android.shell` 合成行，最终 **37,133 行 / 14,222,962 B**，sha256 `b17382…f672`，无 shell 行；保留真实新通知与真实下载槽。
+- **截图** `design/screens/0.10.48-realtime.png`（263,314 B）：scrcpy 虚拟显示器（逻辑 id 10 / SF id 11529215046471459632，先 `input -d 10 keyevent KEYCODE_WAKEUP`）拍摄，显示「规则 v30（用户规则）」「外卖 / 快递 按 33 个关键词 · 5 个阶段」「已记录 13.6 MB」，kill 后虚拟屏 0 个。收尾主屏 Awake（前台桌面最近任务/焦点通知栏），本会话没有在主屏发送任何按键/点击，也未强制熄屏。
+- **口径备注**：真机测试会计入 `SceneStats`（本轮 delivery +3，截图里外卖/快递 24h 3 次即这三次），只影响界面统计，不影响规则，24h 后滚出。
 
 ### 第四轮小修：快递发货进度不上窗（0.10.46 / 84，规则 v28，2026-12-25 晚）
 
