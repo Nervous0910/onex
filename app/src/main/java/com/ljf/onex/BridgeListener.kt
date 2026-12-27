@@ -371,6 +371,14 @@ class BridgeListener : NotificationListenerService() {
         // 给界面维护一份「见过哪些 App」的索引，界面按最近活跃排序用它
         PackageIndex.record(applicationContext, pkg, title)
 
+        // 0.10.47：标题/正文/bigText/subText 全空的组摘要与提醒通道刷新不会上岛（判定链在
+        // 「title/text 都为空」处直接 return），写进 JSONL 对规则审计也没有任何信息量。
+        // 先记 PackageIndex，所以界面 App 列表不受影响；判定历史同样不走 record()。
+        // 实测全量 322 行 / 103,150 B（0.7%），硬跳过优化后新增 86 行里占 6 行 / 1,975 B（4.9%）。
+        val bigText = e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val subText = e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
+        if (title.isEmpty() && text.isEmpty() && bigText.isEmpty() && subText.isEmpty()) return
+
         // 0.10.45：整包跳过 / 通道跳过的通知不写 JSONL 样本。
         // 它们永远不会上岛，也没有任何场景会命中；此前 Karing 这类包每秒刷新一次，
         // 让样本文件里 92% 的字节（36,772 行里 34,480 行）全是永远被拒绝的记录。
@@ -387,8 +395,8 @@ class BridgeListener : NotificationListenerService() {
         json.put("category", n.category ?: "")
         json.put("title", title)
         json.put("text", text)
-        json.put("bigText", e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: "")
-        json.put("subText", e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() ?: "")
+        json.put("bigText", bigText)
+        json.put("subText", subText)
         json.put("progressMax", e.getInt(Notification.EXTRA_PROGRESS_MAX, 0))
         json.put("progress", e.getInt(Notification.EXTRA_PROGRESS, 0))
         json.put("progressIndeterminate", e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false))
