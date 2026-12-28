@@ -414,8 +414,9 @@ class BridgeListener : NotificationListenerService() {
         // A4 阶段模型：记下这条通知的场景阶段（index/count）——审计/调参用
         runCatching {
             val pm = e.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+            val pi = e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
             val ong = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
-            val sc = RuleEngine.matchEnabledScene(this, pkg, title, text, n.category, pm > 0, ong)
+            val sc = RuleEngine.matchEnabledScene(this, pkg, title, text, n.category, pm > 0 || pi, ong)
             sc?.stageOf(title, text)?.let { st ->
                 json.put("stageIndex", st.index)
                 json.put("stageCount", st.count)
@@ -868,7 +869,11 @@ class BridgeListener : NotificationListenerService() {
             if (appIconThumbCache.containsKey(pkg)) return appIconThumbCache[pkg]
         }
         val t = runCatching { thumbOf(packageManager.getApplicationIcon(pkg)) }.getOrNull()
-        synchronized(appIconThumbCache) { appIconThumbCache[pkg] = t }
+        synchronized(appIconThumbCache) {
+            // 和 iconCache 同一边界：长期运行不该随见过的包无限涨
+            if (appIconThumbCache.size >= ICON_CACHE_MAX && !appIconThumbCache.containsKey(pkg)) appIconThumbCache.clear()
+            appIconThumbCache[pkg] = t
+        }
         return t
     }
 
@@ -918,7 +923,10 @@ class BridgeListener : NotificationListenerService() {
             d.draw(c)
             dominantColorOf(bmp)
         }.getOrNull()
-        synchronized(iconColorCache) { iconColorCache[pkg] = result ?: 0 }
+        synchronized(iconColorCache) {
+            if (iconColorCache.size >= ICON_CACHE_MAX && !iconColorCache.containsKey(pkg)) iconColorCache.clear()
+            iconColorCache[pkg] = result ?: 0
+        }
         return result
     }
 

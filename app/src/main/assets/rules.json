@@ -1,5 +1,5 @@
 {
-  "version": 30,
+  "version": 31,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -89,7 +89,7 @@
     "已发出",
     "已出库",
     "运输中",
-    "DeepSeek Harness · 任务"
+    "DeepSeek Harness · 任务已完成"
   ],
   "note2": "valuePatterns：命中就当「值得一眼看到」的信息，即使它不是常驻通知。这是和「进行中」并列的第二层判据。",
   "valuePatterns": [
@@ -138,6 +138,26 @@
       "timeoutMinutes": 10,
       "click": "dismiss_only",
       "removeOriginal": true
+    },
+    {
+      "id": "remote",
+      "name": "远程任务",
+      "on": true,
+      "packages": [
+        "io.github.liguobao.dshremote"
+      ],
+      "keywords": [
+        "等待你的回答",
+        "等待你的审批确认",
+        "任务执行失败"
+      ],
+      "shortTextPatterns": [
+        "等待你的(审批确认)",
+        "等待你的(回答)",
+        "任务(执行失败)"
+      ],
+      "timeoutMinutes": 30,
+      "click": "source"
     },
     {
       "id": "nav",
@@ -328,6 +348,7 @@
       "on": true,
       "progress": true,
       "shortTextPatterns": [
+        "无法安装|安装失败|下载失败|更新失败",
         "已暂停|等待下载",
         "\\d+\\s*%",
         "\\d+(?:\\.\\d+)?\\s*(?:MB|GB|M|G)",
@@ -336,6 +357,10 @@
       "timeoutMinutes": 30,
       "click": "source",
       "keywords": [
+        "无法安装",
+        "安装失败",
+        "下载失败",
+        "更新失败",
         "下载已暂停",
         "下载暂停",
         "等待下载"
@@ -361,6 +386,7 @@
   "note22": "v23（2026-12-22 晚，样本审计）：28153 条真机样本（12-15 23:14 → 12-22 21:37）复算后 693 条会转发。修四类问题：① 车次正则 [GDCZTK]\\d{1,4} 把 QQ 群聊里的 C3/C4 当成城际车次（11 条误放）；改为短号必须后跟「次」或带车次/车号/班次/列车上下文，否则 G/D/T/Z/K 至少 3 位且 C 至少 4 位；transit 短文本同步。② DSH Remote 的「任务已完成」长汇报引用了规则关键词，被 taxi 场景捞上岛；skipKeywords 加「DeepSeek Harness · 任务」只挡 remote_tasks 汇报。③ 验证码语序漏网：「534249为你的手机号登录注册验证码」数字在前时旧正则不命中；新增数字在前模式（code 场景 value/shortText + 全局 valuePatterns 同步）。另：transit keywords 去掉纯品牌名 12306/航旅纵横/飞常准（Shizuku 加速列表「正在优化：铁路12306」2 条曾被误标成高铁）。④ 降噪：skipPackages 加 com.android.vending（Play 自动更新 118 条/常显示随机 App 名与「还剩 1 小时」，误当下载）、com.sec.android.gallery3d（QuickDeleteService 删截图进度 11 条被误认成下载/安装）；skipKeywords 加「正在连接到服务器」（wssyncmldm/手表插件连接状态 15 条）、「MaxHz 后台服务运行中」「正在启动 Shizuku」「等待 WiFi 连接」（后台常驻/启动瞬时状态，纯噪声）。⑤ taxi：去掉泛名词 打车/网约车/快车/专车/顺风车/出租车/正在呼叫/车牌（容易命中聊天；车牌仍由 valuePatterns 识别），补 呼叫快车/呼叫专车/呼叫车辆/呼叫司机；call 场景移到 taxi 前，并补关键词 语音通话中/正在通话/邀请你语音通话（微信通话中通知的 category 为空，旧版落到「常驻」），第三方语音来电/通话按「通话」着色。⑥ download.click app→source：0.10.24 起无 contentIntent 会自动退回打开 App，有目标的直达具体页面（Komi Store 仍可打开）。",
   "skipChannels": [
     "com.sec.android.gallery3d/QuickDeleteService",
+    "com.sec.android.gallery3d/EmptyService",
     "moe.shizuku.privileged.api/maxhz_background_v2",
     "moe.shizuku.privileged.api/AdbStartWorker",
     "com.sec.android.app.camera/post_process_notichannel",
@@ -373,5 +399,6 @@
   "note26": "v27（2026-12-24 晚，第三轮样本审计）：全量 36,772 条按 v26 复算会转 899 条。新时段 3,558 条（12-23 20:20→12-24 21:14）会转 221 条。① 新增 skipChannels：com.sec.android.app.camera/post_process_notichannel（相机「改善照片…」常驻处理中，5 条像系统后台状态，和之前跳过相册 QuickDeleteService 同类）、com.samsung.android.sm_cn/PWRSHAREONGOING_SEP12（「共享手机的电量」充电常驻状态，3 条，和系统充电一样不该占实时窗）。② delivery.keywords 补「已送达 / 送达图片 / 配送超时 / 出餐超时 / 出餐进度 / 配送进度」：新时段淘宝闪购「订单已送达」（2 条）与「骑士:送达图片」（2 条）、京东「商家出餐进度提醒（超时）」「订单配送进度提醒（超时）」各 1 条此前被拒；补后这些订单末端/异常状态会进外卖场景。③ 保持不转的噪声：微信/QQ 聊天、营销支付宝积分/红包、京东白条提额、评价提醒（skipKeywords:评价）、天气、反诈短信、Play 推广等；退款成功提醒暂不加（1 条，语义不属于外卖/快递，以免把「退款成功」误伤到聊天）。",
   "note27": "v28（2026-12-25 晚，快递发货降噪）：用户反馈京东「发货通知（已发货…预计送达时间为…）」不该上窗；快递只需提醒到站待取、签收这类要处理的事，不像外卖每一步都重要。① skipKeywords 加「已发货 / 已揽收 / 已发出 / 已出库 / 运输中」：在场景和转发关键词之前直接拦截，发货通知即便带「预计送达」也不上；delivery.keywords 去掉「已发货 / 已揽收」避免同一件事被捞回。② delivery.keywords 补「已签收 / 签收成功 / 本人签收 / 代签收 / 被签收 / 已妥投 / 已代收 / 已入库 / 代收点」，并同步短文本和最终阶段；待取件原有，取件码/驿站/快递柜仍由 code 场景优先。③ 外卖完全保留：骑手已接单/骑手配送中/商家出餐超时等不动，派送中仍可上（最后一段上门配送）；「待领取」是优惠券营销高频词，故意不加。④ 顺带修 transit 泛词「晚点」：新样本里微信「好的 我晚点回去核对下」被误判为出行场景，去掉裸「晚点」；列车晚点仍可由「列车」「G1234次」等命中。",
   "note28": "v29（2026-12-27 下午，第五轮样本审计）：最新 37,105 条中 12-25 21:38 后新增 86 条，v28 复算全量 939、新时段 24。① skipKeywords 去掉一刀切的「评价」（40→39）：它把京东「送达提醒 / 您的1个订单已送达，请确认商品无误及完好…期待您分享商品评价与购物心得」拦掉了；移除后这类真正送达会进 delivery，而 10 条订单完成/评价提醒/联通服务评价/Google Play 反馈仍因不命中场景自然拒绝（全量逐条确认）。② delivery.keywords 加「已经送出 / 订单已送出」（31→33）：补淘宝闪购 12-25 21:51、12-26 19:04「订单已经送出」2 条外卖进度。③ skipChannels 加 `com.samsung.android.onetouch/collection_running`：智能收藏「正在运行…」是纯常驻状态（0.7 秒后即换成「已自动同步至智能收藏」事件且无内容），只跳过进行中通道，不封包；蓝果鉴「正在准备后台任务」带暂停下载动作只出现 1 条，保留观察。④ 不发生变化的继续保留：Play 下载/更新（按用户旧决定）、三星应用商店/GitHub Store 下载、微信语音/视频通话、安卓下载进度；聊天/营销/天气/壁纸等噪声继续拒绝。",
-  "note29": "v30（2026-12-27 下午，第五轮真机前检查）：v29 补进来的「订单送达/超时/送出」之前没有进 delivery.shortTextPatterns，胶囊小字退回正文前 10 字（如「您的1个订单已送达，」「你的必胜客(孙耀路店」）。补 已送达/送达图片/已经送出/订单已送出/即将送达/预计送达/已出餐/正在派送/正在送往/超时，实测分别显示「已送达」「送达图片」「已经送出」「超时」等（≤10 字）；delivery 第 4 阶段同步 已经送出/订单已送出，去掉重复的派送中。纯展示修复，转发集合不变（941 / 新时段 26）。"
+  "note29": "v30（2026-12-27 下午，第五轮真机前检查）：v29 补进来的「订单送达/超时/送出」之前没有进 delivery.shortTextPatterns，胶囊小字退回正文前 10 字（如「您的1个订单已送达，」「你的必胜客(孙耀路店」）。补 已送达/送达图片/已经送出/订单已送出/即将送达/预计送达/已出餐/正在派送/正在送往/超时，实测分别显示「已送达」「送达图片」「已经送出」「超时」等（≤10 字）；delivery 第 4 阶段同步 已经送出/订单已送出，去掉重复的派送中。纯展示修复，转发集合不变（941 / 新时段 26）。",
+  "note30": "v31（2026-12-29 凌晨，第六轮样本审计）：新增 494 条（12-27 14:38→12-29 00:39），v30 复算全量 1,169、新时段 206。① skipChannels + com.sec.android.gallery3d/EmptyService：图库回收站清空 171 项（「正在删除回收站中的第 N 个项目」），标题是文件名、带进度，被当成「下载 / 安装」转了 3 条；与已跳过的 QuickDeleteService 同类，只挡该通道。② 新增 remote 场景（只看 io.github.liguobao.dshremote，3 个关键词）：等待你的回答 / 等待你的审批确认 / 任务执行失败；短文本取「审批确认 / 回答 / 执行失败」。它放在 code 之后、其它泛场景之前，避免等待提示正文里的其他词先命中。为此 skipKeywords 把笼统的 DeepSeek Harness · 任务 收窄为 DeepSeek Harness · 任务已完成，任务完成长报告照旧不转，失败与等待提示才放行。③ download 补 无法安装 / 安装失败 / 下载失败 / 更新失败（关键词，shortTextPatterns 优先抽失败状态）：真实样本 Play「无法安装“Microsoft Copilot”」1 条此前被拒。④ 看完不改：Shizuku「部分完成」与手表「已更新至 One UI 9.0 Watch」是进度结束后的回执，延续既有「进度展示、完成回执不专门上岛」；手表软件更新下载/复制进度、Grok 语音（有挂断/静音按钮）、导航持续提示、Play 下载照常保留；聊天/营销/天气/短信继续拒绝。回放 v30 1,169→1,180（+14 −3），新时段 206→210；所有差异逐条核对。"
 }
