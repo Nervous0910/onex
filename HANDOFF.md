@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.48` / versionCode `86`（手机已装 0.10.48，只装主用户；通知规则 v30；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.49` / versionCode `87`（手机已装 0.10.49，只装主用户；通知规则 v31；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,19 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第六轮通知样本审计 + 本体优化（0.10.49 / 87，规则 v31，2026-12-29 凌晨）
+
+完整记录 **`ROUND6_REVIEW.md`**。
+
+- 样本：**37,627 条**（12-15 23:14 → 12-29 00:39，14,482,662 B，解析失败 0）；上轮清理后 37,133 行，新增 **494 行**（12-27 14:38 → 12-29 00:39）。v30 复算全量 1,169 / 新时段 206。
+- **v31 规则**：① 新增 `remote` 场景（仅 `io.github.liguobao.dshremote`，关键词 `等待你的回答 / 等待你的审批确认 / 任务执行失败`，短文本 `审批确认 / 回答 / 执行失败`，timeout 30 / click source，位于 code 后 nav 前）；`skipKeywords` 把笼统的 `DeepSeek Harness · 任务` 收窄为 `DeepSeek Harness · 任务已完成`（完成长报告仍不转，放行 7 条任务执行失败 + 6 条等待回答/审批确认）。② `download.keywords` 与最短文本加 `无法安装 / 安装失败 / 下载失败 / 更新失败`（补 Play 无法安装 Microsoft Copilot 1 条）。③ `skipChannels` 加 `com.sec.android.gallery3d/EmptyService`（图库回收站清空 3 条假下载进度；6→7 条）。④ 保留 Shizuku/手表/高德/Grok 语音/Play 等真实进度；QQ/微信聊天、营销、完成回执仍不转。
+- 回放 v30 **1,169 → v31 1,180**（+14 −3）；新时段 **206 → 210**（+7 −3）；17 条变化逐条核对。`_sim_v31.py` **271 PASS**；`_sim_ui.py` **32 PASS**。
+- **本体**：`BridgeListener.record()` 阶段匹配 `pm > 0` → `pm > 0 || pi`，与转发路径对不确定进度一致；`appIconThumbCache` / `iconColorCache` 补 `ICON_CACHE_MAX=200` 清空上限。未改 UI/权限。
+- 发布：**0.10.49 / 87**，commit **`748eeedb3b3d5500d56f7e5180a22e5d8c3195e0`**，CI **52341775778** 成功；release v0.10.49 APK **12,966,585 B**，sha256 **`4809e0366a03b66d2e552090e191cf6a6fef5fe6130f7f4c222385121c16c4ef`**。本次 GitHub 直推被重置，用 REST API 同一 tree/commit SHA 更新 main；release 下载域名也重置，改从 Actions artifact `18070500483` zip 分块下载，解出 APK 的 sha 与 release digest 一致。
+- 手机安装成功（0.10.49 / 87，lastUpdate 2026-12-29 01:01:36），v31 sha256 **`0e61dde26df8c3122a6505d5c1008bf9d1a1a129123ecd991eb513e84da9ea0b`** 与仓库一致。临时规则 v9031/v9032 真机验证：发货通知不转；淘宝「已经送出」、京东「已送达」「超时」→外卖/快递；Play「无法安装」→下载/安装；DSH Remote「等待你的回答」→远程任务；短文本分别正确。测试后恢复正式 v31，逐项撤卡。
+- 清理：删 6 条 shell 合成样本，保留真实记录；最后用正式规则发「规则 v31 已恢复」作最近判定（shell 硬跳过不写样本）。最终手机 `notifications.jsonl` **37,629 行 / 14,483,717 B**，0 shell，sha256 `d04556fe09ec0544e2d7b1ad7ff8f110f691b7ff38dd6b5155b234e8d2ea7cbd`；`forwarded_slots=[]`、无活动 OneX 转发通知、主屏 Dozing。
+- 截图 `design/screens/0.10.49-realtime.png`（297,988 B）：scrcpy 虚拟显示器（`--serial=192.168.31.97:5555`；逻辑 id 13 / SF id `11529215049381006436`，先 `KEYCODE_WAKEUP`），显示规则 v31、8/8 已开、远程任务场景；已停 scrcpy，无虚拟屏残留。说明：真机验证的命中会进入 `SceneStats` 24h 展示次数（如截图「远程任务 24 小时 1 次」），不影响规则行为。
 
 ### 第五轮通知样本审计 + 本体优化（0.10.48 / 86，规则 v30，2026-12-27 下午）
 
