@@ -371,13 +371,16 @@ class BridgeListener : NotificationListenerService() {
         // 给界面维护一份「见过哪些 App」的索引，界面按最近活跃排序用它
         PackageIndex.record(applicationContext, pkg, title)
 
-        // 0.10.47：标题/正文/bigText/subText 全空的组摘要与提醒通道刷新不会上岛（判定链在
-        // 「title/text 都为空」处直接 return），写进 JSONL 对规则审计也没有任何信息量。
-        // 先记 PackageIndex，所以界面 App 列表不受影响；判定历史同样不走 record()。
-        // 实测全量 322 行 / 103,150 B（0.7%），硬跳过优化后新增 86 行里占 6 行 / 1,975 B（4.9%）。
-        val bigText = e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val subText = e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
-        if (title.isEmpty() && text.isEmpty() && bigText.isEmpty() && subText.isEmpty()) return
+        // 0.10.50：判定链在 title/text 都为空时直接 return（bigText/subText 不参与转发），
+        // 所以只写正文/副文本的组摘要与提醒通道刷新也在这里早退；先记 PackageIndex，
+        // 界面 App 列表不受影响，判定历史同样不走 record()。
+        if (title.isEmpty() && text.isEmpty()) return
+
+        // 0.10.50：媒体播放由系统原生面板接管，带 promoted 标记的源通知本来就是实时窗；
+        // 判定链都不会转发它们，也不该写进 JSONL。实测新时段 449 行里 Spotify 媒体通知
+        // 132 行 / 96,042 B（39.5% 字节），与之前硬跳过的噪声同类。
+        if (isMediaNotification(n)) return
+        if (isPromotedOngoing(n)) return
 
         // 0.10.45：整包跳过 / 通道跳过的通知不写 JSONL 样本。
         // 它们永远不会上岛，也没有任何场景会命中；此前 Karing 这类包每秒刷新一次，
@@ -387,6 +390,8 @@ class BridgeListener : NotificationListenerService() {
         runCatching { RuleEngine.ensureLoaded(this) }
         if (RuleEngine.isHardSkipped(pkg, n.channelId)) return
 
+        val bigText = e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val subText = e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
         val json = JSONObject()
         json.put("ts", System.currentTimeMillis())
         json.put("pkg", pkg)
