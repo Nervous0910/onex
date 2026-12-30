@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.50` / versionCode `88`（手机已装 0.10.50，只装主用户；通知规则 v32；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.51` / versionCode `89`（手机已装 0.10.51，只装主用户；通知规则 v32；样本只保留 14 天；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,16 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第八轮小改：通知样本只保留 14 天（0.10.51 / 89，规则 v32，2026-12-30 晚）
+
+用户指令：**通知样本只保留 14 天**。完整记录 **`ROUND8_REVIEW.md`**。
+
+- 新增 **`SampleStore.kt`**：`RETENTION_DAYS=14`，按样本行内 `ts` 滑窗（`ts < now - 14×24h` 整行删，`ts == cutoff` 保留；无/坏 `ts` 保守保留）；先扫一遍，无旧行不写文件；有旧行则流式写同目录 `.tmp` 后 `Files.move(..., REPLACE_EXISTING, ATOMIC_MOVE)` 原子替换（不支持则回退 `REPLACE_EXISTING`），失败保留原文件；整份扫描/追加/清空共用一把锁，避免清理时丢新通知。最多每小时真正检查一次。
+- 接线：`BridgeListener.onCreate`、`onListenerConnected`、`onNotificationPosted`（`SELF_PKG` 后、重复判断前，跳过/记录关也清）、`MainStore.refresh` 都触发；`record()` 的 append 与 `logFileOf`、`MainStore.clearLog` 全部走 `SampleStore`。界面副标题改为「已记录 12.6 MB · **仅保留最近 14 天** · 用来判断哪些 App 值得上岛」。
+- 测试：`_sim_retention.py` **33 PASS**；`_sim_ui.py` **33 PASS**；`_sim_v32.py` **294 PASS**（旧 append 断言改指 `SampleStore.append`）。规则未动仍是 v32。
+- 真机：`0.10.51 / 89` 安装成功（`lastUpdateTime=2026-12-30 21:32:10`，APK 12,967,437 B / sha256 `41a8d1f0…fe62`，release digest 一致；Actions artifact `18245021695` 的 12,475,647 B zip 分块下载后解包校验）。安装前样本 **38,078 行 / 14,727,051 B**（12-15 23:14→12-30 20:39，sha256 `9653b530…cf86`）；服务重启自动清成 **33,422 行 / 13,217,340 B**（删 **4,656 行 / 1,509,711 B**，sha256 `8ad880e2…02c9`），最早保留 `12-16 21:32:47.635`、最晚删除 `12-16 21:32:11.467`，逐条比对 14 天内 0 条丢失、超 14 天 0 条残留。替换后文件权限变 `-rw-------`，同一 App 仍可正常追加：临时规则 v9033（shell 放行）发普通通知 → 33,423 行（+416 B）；恢复正式 v32（sha256 `2875afb5…f62fbc`）、删除唯一 shell 测试行后回到 33,422 行/13,217,340 B/`8ad880e2…02c9`；`forwarded_slots=[]`、无活动 OneX 通知。实拍 `design/screens/0.10.51-realtime.png`（288,668 B，scrcpy 虚拟显示器逻辑 id 16 / SF `11529215049106166437`，显示规则 v32、9/9 已开、副标题「仅保留最近 14 天」）；截完已停虚拟屏，收尾主屏 Dozing。
+- 发布：commit `26711b2`（main）、CI **52759239583** 成功、release `v0.10.51`（published 2026-12-30T13:27:31Z）。
 
 ### 第七轮通知样本审计 + 本体优化（0.10.50 / 88，规则 v32，2026-12-30 晚）
 
