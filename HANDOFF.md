@@ -22,14 +22,14 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.51` / versionCode `89`（手机已装 0.10.51，只装主用户；通知规则 v32；样本只保留 14 天；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.52` / versionCode `90`（手机已装 0.10.52，只装主用户；通知规则 v33；样本只保留 14 天；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
 
 ---
 
-## 代码结构（8 个文件，全是 Kotlin，无第三方依赖除了 Compose）
+## 代码结构（10 个 Kotlin 文件，无第三方依赖除了 Compose）
 
 ```
 app/src/main/java/com/ljf/onex/
@@ -41,6 +41,8 @@ app/src/main/java/com/ljf/onex/
   MainScreen.kt       Compose 界面，一屏（0.10.25 起 One UI 9 风格：白卡/蓝开关/胶囊）
   OneXTheme.kt        One UI 9 风格深浅两套色板、Material 色板和字号（2026-12-22）
   MainActivity.kt     ComponentActivity 壳 + SAF 规则文件导入
+  SampleStore.kt      通知样本 JSONL 统一读写：追加 / 14 天保留期清理 / 清空，共用锁+原子替换（0.10.51）
+  SceneStats.kt       场景命中近 24 小时环形计数（统计面板用）
 app/src/main/assets/rules.json   内置默认规则
 app/src/main/res/drawable/ic_launcher_bg.xml / ic_launcher_foreground.xml   自适应图标（0.10.25）
 app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
@@ -116,6 +118,18 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第九轮通知样本审计 + 本体优化（0.10.52 / 90，规则 v33，2026-12-30 晚）
+
+完整记录 **`ROUND9_REVIEW.md`**。
+
+- 样本（14 天保留期生效后）：**33,423 行 / 13,217,729 B**（12-16 21:32→12-30 21:37，解析失败 0；上轮清理后 33,422 行，仅新增 1 行手表满电被拒）。v32 复算全量 **1,245** 转发（3.7%），下载类 1,125 无新异常。安装新版启动后 14 天滑窗推进到 22:04，自动再删 53 条到期旧行，基线变 **33,370 行 / 13,202,622 B / `4ec82013…a525e`**。
+- **规则 v33**：① 新增 `notice`「重要提醒」场景（排 `code` 后、`remote` 前；仅 `com.samsung.android.messaging` 与 `com.android.vending` 包；关键词 提取发起失败/提取失败/扣款失败/扣款账户余额充足/可用额度不足/遇忙未接/设备存在风险/有害应用；短文本 6 条模式，60 分钟，source）补回 **8 条**：上海公积金提取发起失败 1、联通可用额度不足 1、京东金融自动扣款提醒 1、联通助理遇忙未接 4、Play 设备存在风险/有害应用 1。② `skipChannels` 加 `com.sec.android.app.sbrowser.beta/SBROWSER_MEDIA_NOTIFICATION_CHANNEL`（8→9）：浏览器 Spotify 网页播放歌被当常驻转发，只跳媒体通道，不动下载通道与 `Z_SBROWSER_OTHER_NOTIFICATION_CHANNEL`。回放 v32 1,245→v33 **1,252**，逐条 diff 只有 +8 notice −1 媒体。
+- **本体（0.10.52）**：`RuleEngine` 热路径去掉重复转小写——加载时预计算 `Scene.keywordsLower` / `Rules.skipKeywordsLower` / `Rules.forwardKeywordsLower`；`matchEnabledScene` 每次判定只构造一次 `rawHay`、`hayLower`、`categoryLower`，复用给 `Scene.matchesPrepared` 依次试场景；`skipReason` / `forwardKeywordHit` 用预计算小写表匹配但**仍返回原始大小写词条**（真机 `MaxHz 后台服务运行中` 原样显示）。匹配语义/优先级不变。
+- 测试：`_sim_v33.py` **329 PASS**、`_sim_ui.py` **33 PASS**、`_sim_retention.py` **31 PASS**。
+- 发布：**0.10.52 / 90**，commit `16ff769`，CI run **52765153717** 成功；release `v0.10.52`，APK **12,968,069 B**，sha256 `5c597890af79f9a08d3a91703f2162ec84f268f0200e01c822b48db290b91b1c`（Actions artifact `18247770157` 的 12,476,635 B zip 分块下载 → 解包 `app-debug.apk`，sha 与 release digest 一致）。安装成功：0.10.52/90 / lastUpdateTime 2026-12-30 22:04:40；v33 规则推送 sha256 `be04842d63cdf2cf77d5872a4e71de095f39bdb804f47b302da06390bdabe152` 与仓库一致。
+- 真机（临时规则 v9034 仅放开 shell 并加进 `notice.packages`）：上海公积金 → `转发 · 场景：重要提醒`（nid 2545 后撤卡）；Play 风险 → notice，`shortCriticalText=有害应用`；发货通知 → `不转发 · 跳过关键词：已发货`；`MaxHz 后台服务运行中` → `不转发 · 跳过关键词：MaxHz 后台服务运行中`（原大小写）；`骑手已接单` → `转发 · 场景：外卖 / 快递`，短文本 `已接单`（nid 5773 后撤卡）。恢复正式 v33 并仅删 5 条 shell 合成行后样本回到 **33,370 行 / 13,202,622 B / `4ec82013…a525e`**，0 条 shell、`forwarded_slots=[]`、无活动 OneX 通知、Dozing。
+- 实拍 `design/screens/0.10.52-realtime.png`（260,536 B，scrcpy 虚拟显示器 `--serial=192.168.31.97:5555` 逻辑 id 17 / SF `11529215046120212957`）：显示规则 v33、10/10 已开、新增「重要提醒 · 只看 2 个 App · 按 8 个关键词」；「重要提醒 24 小时 2 次」来自本轮两次真机测试（SceneStats 不回溯扣减）。
 
 ### 第八轮小改：通知样本只保留 14 天（0.10.51 / 89，规则 v32，2026-12-30 晚）
 
