@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.49` / versionCode `87`（手机已装 0.10.49，只装主用户；通知规则 v31；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.50` / versionCode `88`（手机已装 0.10.50，只装主用户；通知规则 v32；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -116,6 +116,17 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第七轮通知样本审计 + 本体优化（0.10.50 / 88，规则 v32，2026-12-30 晚）
+
+完整记录 **`ROUND7_REVIEW.md`**。
+
+- 样本：**38,078 条 / 14,727,051 B**（12-15 23:14 → 12-30 20:39，解析失败 0）；上轮清理后 37,629 行，新增 **449 行**（12-29 01:31 → 12-30 20:39，243,334 B）。v31 复算全量 **1,270** 转发、新段 **89 / 449**。新段 74 条是 Play 三款同时下载的连续进度（12-29 12:51→13:29，保留）；其余 15 条为微信通话、商店下载等真实进行中。
+- **规则 v32**：① 新增 `battery`「设备电量」场景（仅 `com.android.bluetooth`，关键词 `电量不足` / `电量过低`，短文本抽 `15%`，30 分钟、click source，排 `remote` 后）；`skipKeywords` 去掉泛词 `蓝牙`（39→38）——全样本它只拦了 7 条 Buds2 Pro 低电量提醒（15/5/4/2%）。回放全量 1,270→**1,277**（仅这 7 条）、新段 89→**90**。② `skipChannels` 加 `com.samsung.android.swsportplugin/Hes_WeRun_Channel`（7→8）：三星健康↔微信运动每 ~20 分钟重试的 21 条（无法共享/正在同步）原本就拒绝，现不写样本。其他场景/转发不变。
+- **本体（0.10.50）**：`record()` 早退补齐判定链真正「不会转发」的集合：`title`/`text` 都空（不再要求 bigText/subText 也空，两者不参与转发，读取挪到守卫后）→ `isMediaNotification(n)` → `isPromotedOngoing(n)` → 才 ensureLoaded / isHardSkipped / 建 JSON。新增段 449 行中 Spotify 媒体 **132 行 / 96,042 B = 39.5% 字节**（旧逻辑仍写盘）；全量存量媒体 627 行 + promoted 120 行 + title/text 空 323 行 = 1,070 行 / 568,302 B（3.9%，不追溯删）。`BridgeListener.kt` 12 增 7 删。
+- **验证**：`_sim_v32.py` **294 PASS**、`_sim_ui.py` **32 PASS**。真机临时规则 v9033（放开 shell 并临时加入 battery.packages）：`电量不足 / …剩余 15%` → `转发 · 场景：设备电量`，short `15%`，nid 4774，撤卡后 slots 空；`-S media`（dumpsys 确认 `MediaStyle`）→ 不转发，样本行/字节/mtime 不变；`-S bigtext` 空标题空白正文也不写样本。恢复正式 v32 sha256 `2875afb5f801539474fbd680e92ca848683cfd853e2bd08b36c1b22b82f62fbc`；删 1 条 shell 合成行后样本回到原样 **38,078 行 / 14,727,051 B**，sha256 `9653b53093cbe28fcba6dfa34bb7ebba48bffbebe17fd4df5b8532268513cf86`，0 shell、`forwarded_slots=[]`、无活动 OneX 通知。
+- **发布**：**0.10.50 / 88**，commit `e2de2738d1e0266ae3b479f95122ffd35a69d5a9`；CI **52753265990** 成功；release v0.10.50 APK **12,967,437 B**，sha256 `6606394da1a3400406ee244ed3d9b440865c36efe6c3683d3e5829fa8dbe2b25`。release 下载域不通，改 Actions artifact `18241741928` 的 zip（12,472,455 B，96 块）分块直连，解包 APK 的 sha256 与 release digest 一致；`pm install -r --user 0` 成功（versionName 0.10.50 / versionCode 88，lastUpdateTime 2026-12-30 20:54:04）。
+- **截图** `design/screens/0.10.50-realtime.png`（288,461 B）：scrcpy 虚拟显示器（`--serial=192.168.31.97:5555`，逻辑 id 15 / SF id `11529215047703238036`，先 `-d 15 KEYCODE_WAKEUP`）拍摄；显示规则 v32、9/9 已开、新场景「设备电量 · 只看 1 个 App · 按 2 个关键词」；24h 1 次含测试命中（SceneStats 不影响规则）。已停 scrcpy，虚拟屏 0 个。主屏测试前 Dozing、收尾 Awake，本会话未向主屏发任何输入、未强行熄屏。
 
 ### 第六轮通知样本审计 + 本体优化（0.10.49 / 87，规则 v31，2026-12-29 凌晨）
 

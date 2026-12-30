@@ -174,3 +174,7 @@ skipChannels 加相机后处理与电量共享 2 条通道；本体：硬跳过�
 
 拉取到 12-29 00:39 共 37,627 条（较上轮清理后的 37,133 行 +494 行，12-27 14:38 → 12-29 00:39，14,482,662 B，解析失败 0）。v30 复算全量 1,169、新时段 206。
 v31：新增 DSH Remote「远程任务」场景（等待你的回答 / 等待你的审批确认 / 任务执行失败）；skipKeywords 把笼统的「DeepSeek Harness · 任务」收窄为「DeepSeek Harness · 任务已完成」；download 加「无法安装 / 安装失败 / 下载失败 / 更新失败」；skipChannels 加 `com.sec.android.gallery3d/EmptyService`（回收站清空 3 条假下载）。回放 v30 1,169 → v31 1,180（+14 −3）；新时段 206 → 210（+7 −3）；17 条变化逐条核对。完整记录见 **`ROUND6_REVIEW.md`**。
+
+## 第七轮（2026-12-30 晚，0.10.50 / 88，规则 v32）
+
+拉取到 12-30 20:39 共 38,078 条 / 14,727,051 B（较上轮清理后的 37,629 行 +449 行，12-29 01:31 → 12-30 20:39，解析失败 0）。v31 复算全量 1,270 转发、新段 89/449（19.8%）；新段里 Play 三款同时下载的连续进度 74 条保留。v32：新增 `battery`「设备电量」场景（仅 `com.android.bluetooth`，关键词 电量不足/电量过低，短文本抽 15%），`skipKeywords` 去掉泛词「蓝牙」（只拦过 7 条 Buds2 Pro 低电量）；`skipChannels` 加 `com.samsung.android.swsportplugin/Hes_WeRun_Channel`（原本拒绝的 21 条同步重试不再写样本）。回放全量 1,270→1,277，仅 7 条低电量变化；新段 89→90。本体：`record()` 早退补齐 title/text 都空、媒体通知、promoted ongoing，避免永不转发的记录继续写盘（新段 Spotify 132 行 / 96,042 B，占该段 39.5% 字节）；`_sim_v32.py` 294 PASS、`_sim_ui.py` 32 PASS。完整记录见 **`ROUND7_REVIEW.md`**。
