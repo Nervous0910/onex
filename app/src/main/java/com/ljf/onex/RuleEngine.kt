@@ -57,6 +57,8 @@ object RuleEngine {
         val click: String,
         val url: String?
     ) {
+        // 规则文件很少变，但每条通知会反复跑匹配：关键词的小写形式在加载时算一次即可。
+        private val keywordsLower: List<String> = keywords.map { it.lowercase() }
 
         /**
          * 阶段模型（2026-12-18 抄 NowBridge）：场景可写 stages 数组，按序 = 阶段 1..N 的判定正则。
@@ -80,11 +82,27 @@ object RuleEngine {
             hasProgress: Boolean,
             isOngoing: Boolean
         ): Boolean {
+            val rawHay = "$title $text"
+            return matchesPrepared(pkg, rawHay, category?.lowercase(), hasProgress, isOngoing, rawHay.lowercase())
+        }
+
+        /**
+         * 与 [matches] 相同，但正文原文/小写形式/类别小写形式由上层复用。
+         * 一次通知可能依次试十几个场景：原先每个场景都要重新把整段正文转小写、逐个关键词转小写；
+         * 这些只和输入有关，算一次就够。
+         */
+        internal fun matchesPrepared(
+            pkg: String,
+            rawHay: String,
+            categoryLower: String?,
+            hasProgress: Boolean,
+            isOngoing: Boolean,
+            hayLower: String
+        ): Boolean {
             if (packages.isNotEmpty() && pkg !in packages) return false
-            val hay = (title + " " + text).lowercase()
-            if (keywords.any { hay.contains(it.lowercase()) }) return true
-            if (category != null && category.lowercase() in categories) return true
-            if (valuePatterns.any { it.containsMatchIn(title + " " + text) }) return true
+            if (keywordsLower.any { hayLower.contains(it) }) return true
+            if (categoryLower != null && categoryLower in categories) return true
+            if (valuePatterns.any { it.containsMatchIn(rawHay) }) return true
             if (wantsProgress && hasProgress) return true
             if (wantsOngoing && isOngoing) return true
             // 只写了 packages、没有别的条件：这一整个 App 的通知都归这个场景
@@ -150,7 +168,10 @@ object RuleEngine {
         val progressStyle: Boolean,
         val defaultTimeoutMinutes: Int,
         val maxPillVisualWidth: Int
-    )
+    ) {
+        val skipKeywordsLower: List<String> = skipKeywords.map { it.lowercase() }
+        val forwardKeywordsLower: List<String> = forwardKeywords.map { it.lowercase() }
+    }
 
     /**
      * 胶囊短文本的默认抽取规则，按顺序取第一个命中：时间 > 距离 > 状态词。
@@ -382,7 +403,9 @@ object RuleEngine {
             return "跳过通知通道：$channel"
         }
         val hay = "$title $text".lowercase()
-        r.skipKeywords.firstOrNull { hay.contains(it.lowercase()) }?.let { return "跳过关键词：$it" }
+        for (i in r.skipKeywords.indices) {
+            if (hay.contains(r.skipKeywordsLower[i])) return "跳过关键词：${r.skipKeywords[i]}"
+        }
         return null
     }
 
@@ -408,7 +431,10 @@ object RuleEngine {
         val r = rules ?: return null
         if (r.forwardKeywords.isEmpty()) return null
         val hay = "$title $text".lowercase()
-        return r.forwardKeywords.firstOrNull { hay.contains(it.lowercase()) }
+        for (i in r.forwardKeywords.indices) {
+            if (hay.contains(r.forwardKeywordsLower[i])) return r.forwardKeywords[i]
+        }
+        return null
     }
 
     /** 供界面显示：规则层面会不会拦这个 App */
@@ -446,8 +472,12 @@ object RuleEngine {
         if (list.isEmpty()) return null
         val prefs = ctx.applicationContext
             .getSharedPreferences(BridgeListener.PREFS, Context.MODE_PRIVATE)
+        val rawHay = "$title $text"
+        val hayLower = rawHay.lowercase()
+        val categoryLower = category?.lowercase()
         return list.firstOrNull {
-            sceneEnabled(prefs, it) && it.matches(pkg, title, text, category, hasProgress, isOngoing)
+            sceneEnabled(prefs, it) &&
+                it.matchesPrepared(pkg, rawHay, categoryLower, hasProgress, isOngoing, hayLower)
         }
     }
 

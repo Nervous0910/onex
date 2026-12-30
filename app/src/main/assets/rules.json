@@ -1,5 +1,5 @@
 {
-  "version": 32,
+  "version": 33,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -137,6 +137,35 @@
       "timeoutMinutes": 10,
       "click": "dismiss_only",
       "removeOriginal": true
+    },
+    {
+      "id": "notice",
+      "name": "重要提醒",
+      "on": true,
+      "packages": [
+        "com.samsung.android.messaging",
+        "com.android.vending"
+      ],
+      "keywords": [
+        "提取发起失败",
+        "提取失败",
+        "扣款失败",
+        "扣款账户余额充足",
+        "可用额度不足",
+        "遇忙未接",
+        "设备存在风险",
+        "有害应用"
+      ],
+      "shortTextPatterns": [
+        "(提取[^，。\\n]{0,4}失败)",
+        "(扣款失败|自动扣款失败)",
+        "(可用额度不足)",
+        "(遇忙未接)",
+        "(自动扣款)",
+        "(存在风险|有害应用)"
+      ],
+      "timeoutMinutes": 60,
+      "click": "source"
     },
     {
       "id": "remote",
@@ -408,7 +437,8 @@
     "com.sec.android.app.camera/post_process_notichannel",
     "com.samsung.android.sm_cn/PWRSHAREONGOING_SEP12",
     "com.samsung.android.onetouch/collection_running",
-    "com.samsung.android.swsportplugin/Hes_WeRun_Channel"
+    "com.samsung.android.swsportplugin/Hes_WeRun_Channel",
+    "com.sec.android.app.sbrowser.beta/SBROWSER_MEDIA_NOTIFICATION_CHANNEL"
   ],
   "note23": "v24（2026-12-22 晚）：规则引擎新增按通知通道过滤 skipChannels（条目格式 包名/通道ID；通道 ID 只在包内唯一，必须带包名；在 skipPackages 之后、skipKeywords 之前生效，命中理由「跳过通知通道：…」；界面按 App 汇总时没有具体通知通道，不参与这一层）。\nPlay：实测本机 Play 商店 55.1.15，自动更新与手动安装（22:14:11 Google 翻译）都是 channel=maintenance-v2 / id=-56862258 / 正在下载 / 取消+管理通知 / 同一套进度字段，通道无法区分手动与自动。按用户选择「保留手动 Play 下载」，把 com.android.vending 移出 skipPackages（手动恢复上岛，自动更新也会恢复上岛）。\n已改用通道过滤的噪声：com.sec.android.gallery3d/QuickDeleteService（删截图进度，从整包跳过改为只挡该通道，保留相册其它通知）、moe.shizuku.privileged.api/maxhz_background_v2（MaxHz 后台自述）、moe.shizuku.privileged.api/AdbStartWorker（正在启动 Shizuku）；后两条原 skipKeywords 仍保留作兜底。",
   "note24": "v25（2026-12-23 晚，第二轮样本审计）：新时段 4,494 条（12-22 22:17 → 12-23 20:04）中，Telegram 的英文登录码「Telegram:Login code: 590948. Do not give this code...」被旧规则拒绝（旧 OTP 只识别中文验证码词、otp/OTP、verification code/security code/passcode，且大小写敏感）。全局 valuePatterns[0] 与 code 场景 valuePatterns[0] / shortTextPatterns[0] 的英文码词扩为大小写不敏感：login / log-in / sign-in / access / one-time / authentication / confirmation / verification / security + code 及 passcode；并允许英文「code is 123456」的 is 连接、码至少含一位数字（避免把 is required 这种说明词当码）。实测命中并短文本抽到 590948，中文验证码两条及英文其它写法仍正常；Your verification code is 123456 也能抽到。另：本时段 23 条会转发里 17 条是我们自己测试 Google 翻译的手动下载，非日常噪声；QQ「C4 shielding」等仍被正确拒绝。",
@@ -419,5 +449,7 @@
   "note29": "v30（2026-12-27 下午，第五轮真机前检查）：v29 补进来的「订单送达/超时/送出」之前没有进 delivery.shortTextPatterns，胶囊小字退回正文前 10 字（如「您的1个订单已送达，」「你的必胜客(孙耀路店」）。补 已送达/送达图片/已经送出/订单已送出/即将送达/预计送达/已出餐/正在派送/正在送往/超时，实测分别显示「已送达」「送达图片」「已经送出」「超时」等（≤10 字）；delivery 第 4 阶段同步 已经送出/订单已送出，去掉重复的派送中。纯展示修复，转发集合不变（941 / 新时段 26）。",
   "note30": "v31（2026-12-29 凌晨，第六轮样本审计）：新增 494 条（12-27 14:38→12-29 00:39），v30 复算全量 1,169、新时段 206。① skipChannels + com.sec.android.gallery3d/EmptyService：图库回收站清空 171 项（「正在删除回收站中的第 N 个项目」），标题是文件名、带进度，被当成「下载 / 安装」转了 3 条；与已跳过的 QuickDeleteService 同类，只挡该通道。② 新增 remote 场景（只看 io.github.liguobao.dshremote，3 个关键词）：等待你的回答 / 等待你的审批确认 / 任务执行失败；短文本取「审批确认 / 回答 / 执行失败」。它放在 code 之后、其它泛场景之前，避免等待提示正文里的其他词先命中。为此 skipKeywords 把笼统的 DeepSeek Harness · 任务 收窄为 DeepSeek Harness · 任务已完成，任务完成长报告照旧不转，失败与等待提示才放行。③ download 补 无法安装 / 安装失败 / 下载失败 / 更新失败（关键词，shortTextPatterns 优先抽失败状态）：真实样本 Play「无法安装“Microsoft Copilot”」1 条此前被拒。④ 看完不改：Shizuku「部分完成」与手表「已更新至 One UI 9.0 Watch」是进度结束后的回执，延续既有「进度展示、完成回执不专门上岛」；手表软件更新下载/复制进度、Grok 语音（有挂断/静音按钮）、导航持续提示、Play 下载照常保留；聊天/营销/天气/短信继续拒绝。回放 v30 1,169→1,180（+14 −3），新时段 206→210；所有差异逐条核对。",
   "note31": "v32（2026-12-30 晚，第七轮样本审计）：全量 38,078 条，新增 449 条（12-29 01:31→12-30 20:39），v31 复算全量 1,270、新时段 89。① 新场景 battery「设备电量」：仅 com.android.bluetooth，关键词 电量不足/电量过低，短文本抽百分比，30 分钟、click source，排 remote 之后。skipKeywords 去掉泛词「蓝牙」——全样本它只拦了 7 条 Buds2 Pro 低电量提醒（15/5/4/2%），连接噪声仍有 已连接/已断开 兜底；回放仅这 7 条从跳过变为 battery。② skipChannels 加 com.samsung.android.swsportplugin/Hes_WeRun_Channel：三星健康↔微信运动反复重试刷 21 条（正在同步/无法共享），原本就拒绝，现不再写样本。③ Play 12-29 12:51→13:29 的 74 条下载进度是连续更新，保留；其余聊天/营销/天气/再营销不转。",
-  "note32": "0.10.50 本体：record() 早退条件补齐为判定链真正的「不会转发」集合：① title/text 都空（不再要求 bigText/subText 也空，后者本来不参与转发）；② 媒体通知（isMediaNotification，系统原生面板接管）；③ promoted ongoing 源已是实时窗。三者都在 PackageIndex 之后、建 JSON 之前返回，界面 App 列表仍更新。新增实测口径：新时段 449 行里 Spotify 媒体 132 行 / 96,042 B（39.5% 字节）；全量历史中这类 627 媒体行 + 120 promoted 行 + 323 标题正文全空行，合计 1,070 行 / 568,302 B（旧规则已写入的不追溯删除）。"
+  "note32": "0.10.50 本体：record() 早退条件补齐为判定链真正的「不会转发」集合：① title/text 都空（不再要求 bigText/subText 也空，后者本来不参与转发）；② 媒体通知（isMediaNotification，系统原生面板接管）；③ promoted ongoing 源已是实时窗。三者都在 PackageIndex 之后、建 JSON 之前返回，界面 App 列表仍更新。新增实测口径：新时段 449 行里 Spotify 媒体 132 行 / 96,042 B（39.5% 字节）；全量历史中这类 627 媒体行 + 120 promoted 行 + 323 标题正文全空行，合计 1,070 行 / 568,302 B（旧规则已写入的不追溯删除）。",
+  "note33": "v33（2026-12-30 晚，第九轮样本审计）：① 新增 notice「重要提醒」场景，仅 Samsung 信息、Play 商店两个包：补上海公积金提取失败、联通可用额度不足、京东金融自动扣款提醒、联通助理遇忙未接、Play Protect 有害应用/设备风险。② skipChannels 加三星浏览器媒体通道 SBROWSER_MEDIA_NOTIFICATION_CHANNEL（浏览器里的歌由系统媒体面板接管，不走 OneX）。",
+  "note34": "0.10.52 本体：RuleEngine 热路径去掉重复转小写。解析规则时预计算 skipKeywordsLower / forwardKeywordsLower / Scene.keywordsLower；matchEnabledScene 每次只把 title+text 和 category 转一次小写，再传给 matchesPrepared 依次试场景。关键词命中仍返回原大小写原文（判定历史显示不变），匹配语义/优先级不变。"
 }
