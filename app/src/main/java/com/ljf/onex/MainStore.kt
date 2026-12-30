@@ -82,6 +82,9 @@ object MainStore {
     fun refresh(ctx: Context) {
         val app = ctx.applicationContext
         PackageIndex.flush(app)
+        // 样本只保留 14 天：打开界面时也顺手检查一次；同一进程内最多一小时一次，
+        // 同时与监听服务里 append/prune 共用锁，不会互相踩。
+        SampleStore.pruneIfDue(app)
 
         val prefs = app.getSharedPreferences(BridgeListener.PREFS, Context.MODE_PRIVATE)
         val forwardOn = prefs.getBoolean(BridgeListener.KEY_FORWARD, false)
@@ -202,7 +205,7 @@ object MainStore {
 
     fun clearLog(ctx: Context) {
         val app = ctx.applicationContext
-        runCatching { BridgeListener.logFileOf(app).delete() }
+        runCatching { SampleStore.clear(app) }
         // 命中统计和通知样本是两回事，但都是「记录」，一起清掉才符合按钮的名字
         SceneStats.clear(app)
         // 各 App 的「见过/最近标题/条数」也来自通知记录；以前清空后这些还留在界面和 packages.json

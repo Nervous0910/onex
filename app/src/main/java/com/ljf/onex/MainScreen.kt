@@ -156,7 +156,7 @@ fun MainScreen(
                 HorizontalDivider(color = ox.hairline)
                 SwitchRow(
                     title = "记录通知样本",
-                    subtitle = "已记录 " + humanSize(state.logBytes) + " · 用来判断哪些 App 值得上岛",
+                    subtitle = "已记录 " + humanSize(state.logBytes) + " · 仅保留最近 14 天 · 用来判断哪些 App 值得上岛",
                     checked = state.recordOn,
                     onCheckedChange = onRecordChanged
                 )

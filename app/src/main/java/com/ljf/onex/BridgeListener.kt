@@ -40,6 +40,8 @@ class BridgeListener : NotificationListenerService() {
         // 转发槽登记表必须能跨进程重启：实时窗卡片活得比 OneX 进程久是常态
         // （进程被系统回收/冻结后再被新通知唤起），内存里的表一丢就再也认不出该撤哪张卡。
         restoreForwardedSlots(this)
+        // 0.10.51：启动时检查一次样本保留期（后台线程做，不阻塞监听服务启动）
+        SampleStore.pruneAsync(applicationContext)
         instance = this
     }
 
@@ -56,6 +58,7 @@ class BridgeListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         reconcileForwardedSlots()
+        SampleStore.pruneAsync(applicationContext)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -63,6 +66,9 @@ class BridgeListener : NotificationListenerService() {
         val pkg = sbnObj.packageName ?: return
         // 自己发出去的转发通知会被自己再收到一次，直接忽略，否则会把自己写的判定结果冲掉
         if (pkg == SELF_PKG) return
+        // 0.10.51：样本只保留 14 天；入口顺手检查（内部一小时最多真正检查一次）。
+        // 放在跳过包名/媒体等早退之前，这样即使记录关着或全是噪声包，旧样本也会按期清理。
+        SampleStore.pruneAsync(applicationContext)
         // 同一个通知被系统投递了两次（2026-12-15 实测：监听器被绑了两份，每条都进两遍）：
         // 只处理一次，否则统计翻倍、判定历史每条都是双份。
         if (isDuplicateDelivery(sbnObj)) return
@@ -438,7 +444,8 @@ class BridgeListener : NotificationListenerService() {
         json.put("actions", actionsArr)
 
         try {
-            logFile().appendText(json.toString() + "\n")
+            // 0.10.51：与 14 天清理共用同一把锁，避免新行写进马上被替换掉的旧文件
+            SampleStore.append(applicationContext, json.toString() + "\n")
         } catch (_: Exception) {
             // 记录失败不影响其他逻辑
         }
@@ -602,7 +609,7 @@ class BridgeListener : NotificationListenerService() {
         /** 槽位 → 通知 id：2001..10000 内按字符串 hash 固定（重启不变；常见槽位实测无碰撞） */
         fun notifyIdOf(slotKey: String): Int = NOTIFY_ID + (slotKey.hashCode() and 0x7fffffff) % 8000
 
-        fun logFileOf(ctx: Context): File = File(ctx.filesDir, LOG_NAME)
+        fun logFileOf(ctx: Context): File = SampleStore.fileOf(ctx)
 
         /**
          * 撤掉转发出去的那条通知。
@@ -643,8 +650,6 @@ class BridgeListener : NotificationListenerService() {
             nm.cancel(notifyId)
         }
     }
-
-    private fun logFile(): File = logFileOf(applicationContext)
 
     /**
      * 应用图标缓存。
