@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.52` / versionCode `90`（手机已装 0.10.52，只装主用户；通知规则 v33；样本只保留 14 天；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.53` / versionCode `91`（手机已装 0.10.53，只装主用户；通知规则 v33；样本只保留 14 天；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -118,6 +118,15 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第十轮小修：通知图标去掉白色圆底（0.10.53 / 91，规则 v33，2026-12-31 晚）
+
+用户附图：转发通知里应用图标外面套了一圈白色圆底、白圆下才是通知背景，太复杂 —— 要删掉中间这层，让图标直接落在通知背景上。完整记录 **`ROUND10_REVIEW.md`**。
+
+- 原因：`BridgeListener.iconOf()` 把应用图标压平裁成正圆位图当 `smallIcon`，位图小图标会被 One UI 垫一层白色圆底徽章；拉 Shizuku APK 核对：它的启动图标是自适应图标（蓝底 + 淡紫猫），本身没有白圈。系统原生通知（联通、截图等）用应用图标资源，所以直接画在背景上。
+- **0.10.53**：`BridgeListener.kt` 新增 `smallIconCache` / `smallIconOf(pkg)` —— 图标是 `AdaptiveIconDrawable` 且 `ai.icon != 0` 时用 `Icon.createWithResource(pkg, ai.icon)` 当 `smallIcon`，否则回退旧的 `iconOf` 圆形位图；缓存上限 `ICON_CACHE_MAX` 满即清空。转发通知的 `setSmallIcon` 改用 `smallIconOf`；进度条追踪圆点仍用 `iconOf`。版本 0.10.53 / 91；`_sim_ui.py` 加 5 条图标断言（38 PASS），`_sim_v33.py` 329 PASS、`_sim_retention.py` 31 PASS。
+- 发布：commit `390784f`，CI run **52990920373** 成功；release `v0.10.53`，Actions artifact 解出 APK **12,968,069 B**，sha256 `9d064298c89b6cde1c06a5aff9bb3344f271af996ccf6568fa6d2359c8c8de4b`（与 release digest 一致），`pm install -r --user 0` 成功（lastUpdateTime 23:35:55），规则仍 v33（sha `be04842d…`）。
+- 真机：安装后的真实 Play 下载转发胶囊（nid 2638，23:36:39）小图标为 `Icon(typ=RESOURCE pkg=com.android.vending id=0x7f100005)` → 新路径生效（该资源 = `mipmap/ic_launcher_play_store`，anydpi 自适应图标）；临时规则下 shell 发的取件码通知正常转发（nid 6662，短文本 `12-3-456`），shell 无自适应图标故其 OneX 图标为 `Icon(typ=BITMAP size=180x180)` → 回退路径正常；已撤卡、恢复正式规则、删 2 条 shell 合成行。截图没拿到（`cmd statusbar expand-notifications` 不能指定虚拟屏，OneX 界面不画胶囊图标），视觉效果待用户看通知栏确认。
 
 ### 第九轮通知样本审计 + 本体优化（0.10.52 / 90，规则 v33，2026-12-30 晚）
 
@@ -1061,7 +1070,7 @@ adb shell 'settings get secure enabled_notification_listeners'   # 列表里应�
 | 胶囊按钮 | 0.9.5 起**照搬源通知的全部按钮**（以前 `firstOrNull()` 只留第一个，来电就只剩「挂断」）。不自己设上限：源通知最多 5 个，能显示几个由系统定 |
 | 通话想加「静音/扬声器/录音」 | **做不到，源头就没有**。2026-12-13 通话中实测：`com.samsung.android.incallui` 的 `Ongoing_call` 通知 `actions=1`，唯一那个是「挂断」（`creator=com.samsung.android.incallui`，intent 可解析）。要自己实现静音/扬声器得用 `InCallService`（`setMute`/`setAudioRoute`），前提是 App 成为**默认电话应用** —— 那是把 onex 变成拨号器，不是桥接该干的事 |
 | 系统电话的通话实时窗 | 2026-12-15 起**交还给系统**（用户决定）：三星「实时窗」设置里没有可关的开关（实时通知应用列表无「通话」；实时窗页只有 实时通知/即时简报/当前模式/免打扰/手电筒…），所以代码把 `com.samsung.android.incallui` / `com.android.incallui` 的 `category=call` 通知直接跳过，理由「通话：系统自带实时窗，不接管」。**只限定这两个包** —— 微信/WhatsApp 等第三方语音通话仍走「通话」场景（规则 v9 保留该场景） |
-| 胶囊图标形状 | 0.10.7 起把 App 图标用 `BitmapShader+drawCircle` 裁成正圆当 `smallIcon`。实测（用户截图放大）：**收起胶囊是圆的 ✓**（且底色 = 图标主色）；**展开卡片仍是圆角方** —— 显示的是我们的 smallIcon 内容（高德图案而非 onex 图标），所以是 SystemUI 在展开态套了它自己的圆角方容器。0.10.8 做了实验：同时设 `largeIcon`（同一圆图），看展开卡片是否改用它 → **失败**：展开卡片右上角多出一个圆图标、左侧仍圆角方（0.10.9 已回退，别再试）。量了收起状态：胶囊高 67px r=33.5 圆心 (278.5,76)；图标圆 67×67 r=33.5 圆心 (278,76) → 圆心差 0.5px，**同心同半径**。结论：展开态的图标容器是 SystemUI 的，通知侧改不动 |
+| 胶囊图标形状 | 0.10.7 起把 App 图标用 `BitmapShader+drawCircle` 裁成正圆当 `smallIcon`。实测（用户截图放大）：**收起胶囊是圆的 ✓**（且底色 = 图标主色）；**展开卡片仍是圆角方** —— 显示的是我们的 smallIcon 内容（高德图案而非 onex 图标），所以是 SystemUI 在展开态套了它自己的圆角方容器。0.10.8 做了实验：同时设 `largeIcon`（同一圆图），看展开卡片是否改用它 → **失败**：展开卡片右上角多出一个圆图标、左侧仍圆角方（0.10.9 已回退，别再试）。量了收起状态：胶囊高 67px r=33.5 圆心 (278.5,76)；图标圆 67×67 r=33.5 圆心 (278,76) → 圆心差 0.5px，**同心同半径**。**0.10.53（2026-12-31）**：用户嫌图标下多了一层白色圆底 → `smallIcon` 改用 `smallIconOf`，App 启动图标是自适应图标时交 `Icon.createWithResource(pkg, ai.icon)`（真实 Play 胶囊 dumpsys 已见 `typ=RESOURCE`），位图路线才有那层白底；旧结论「通知侧改不动」只适用于位图 smallIcon |
 | 同一个 App 两张卡 | 0.9.6 修：转发前用 `activeNotifications` 查同包是否已有 promoted 通知，有就整包不接管。起因：Komi Store 同时挂两条通知，非 promoted 那条被当成「带进度」转了 |
 | 同时多个胶囊（多槽 0.10.19） | 以前所有转发共用一个 id 2001，后到的顶掉前一条（用户 2026-12-18 实测：京东外卖 21:29:26 上岛，21:32:05 Komi Store 下载一来就把它顶掉）。0.10.19 改按「场景id\|包名」分槽：`notifyIdOf(slot)=2001+(hash&0x7fffffff)%8000` 稳定 id，同槽新状态覆盖旧卡、不同槽可共存。**待真机验证**（还要看三星是否限制同一 App 只有一张 promoted 卡） |
 | 按钮能不能点 | **未验证**。那是 InCallUI 的 `PendingIntent`，第三方重新发布后是否可执行要真机试。0.9.5 起记录里会写每个按钮的标题 / 有没有 intent / `creatorPackage`，下次来电直接看记录+点一下就知道 |
