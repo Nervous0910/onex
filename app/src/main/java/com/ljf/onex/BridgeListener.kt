@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Icon
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -816,6 +817,36 @@ class BridgeListener : NotificationListenerService() {
         return result
     }
 
+    /** pkg -> 通知小图标（启动图标资源形式）；null 表示这个包取不到，退回 iconOf 的圆形位图 */
+    private val smallIconCache = HashMap<String, Icon?>()
+
+    /**
+     * 通知小图标（0.10.53）：优先把 App 自己的启动图标资源（自适应图标）交给 setSmallIcon，
+     * 系统会像原生通知一样把图标直接画在通知背景上。
+     *
+     * 之前一直用 iconOf() 压平的圆形位图当小图标 —— One UI 把它当「位图小图标」，
+     * 会在图标底下再垫一层白色圆底（2026-12-31 用户截图：图标 → 白圆 → 通知背景，多了一层）。
+     * 自适应图标资源不走那层白底；取不到（或该 App 图标不是自适应图标）时仍退回旧的圆形位图。
+     * 进度条的追踪圆点仍用 iconOf()，不受影响。
+     */
+    private fun smallIconOf(pkg: String): Icon? {
+        synchronized(smallIconCache) {
+            if (smallIconCache.containsKey(pkg)) return smallIconCache[pkg]
+        }
+        val resourceIcon = runCatching {
+            val ai = packageManager.getApplicationInfo(pkg, 0)
+            val d = packageManager.getApplicationIcon(ai)
+            if (ai.icon != 0 && d is AdaptiveIconDrawable) Icon.createWithResource(pkg, ai.icon) else null
+        }.getOrNull()
+        val result = resourceIcon ?: iconOf(pkg)
+        synchronized(smallIconCache) {
+            // 和 iconCache 同一边界：长期运行不该随见过的包无限涨
+            if (smallIconCache.size >= ICON_CACHE_MAX && !smallIconCache.containsKey(pkg)) smallIconCache.clear()
+            smallIconCache[pkg] = result
+        }
+        return result
+    }
+
     /**
      * 把应用图标裁成正圆（用户 2026-12-15 要求：胶囊里的应用图标要圆形，
      * 弧度与实时窗胶囊两端的半圆对上）。
@@ -1116,7 +1147,9 @@ class BridgeListener : NotificationListenerService() {
 
         // 只设 smallIcon：胶囊会把它渲染成左侧的应用图标。
         // 之前同时设了 largeIcon，结果左右各出现一个同样的图标。
-        val appIcon = iconOf(pkg)
+        // 0.10.53：小图标改用 App 的启动图标资源（自适应图标），系统直接画在通知背景上，
+        // 不再被 One UI 垫一层白色圆底；取不到时 smallIconOf 自己会退回 iconOf 的圆形位图。
+        val appIcon = smallIconOf(pkg)
         builder.setSmallIcon(appIcon ?: Icon.createWithResource(this, android.R.drawable.stat_notify_sync))
         // 0.10.8 实验过同时设 largeIcon（同一圆图）：展开卡片右上角**多出一个圆图标**、
         // 左侧 smallIcon 仍是系统套的圆角方容器 —— 无效且变丑，0.10.9 回退，别再试。
