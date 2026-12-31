@@ -12,6 +12,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Icon
@@ -817,34 +820,85 @@ class BridgeListener : NotificationListenerService() {
         return result
     }
 
-    /** pkg -> 通知小图标（启动图标资源形式）；null 表示这个包取不到，退回 iconOf 的圆形位图 */
+    /** pkg -> 通知小图标（单色剪影）；null 表示这个包取不到，退回 iconOf 的圆形位图 */
     private val smallIconCache = HashMap<String, Icon?>()
 
     /**
-     * 通知小图标（0.10.53）：优先把 App 自己的启动图标资源（自适应图标）交给 setSmallIcon，
-     * 系统会像原生通知一样把图标直接画在通知背景上。
+     * 通知小图标（0.10.54）：交「单色剪影」（白色图案 + 透明底）当 smallIcon。
      *
-     * 之前一直用 iconOf() 压平的圆形位图当小图标 —— One UI 把它当「位图小图标」，
-     * 会在图标底下再垫一层白色圆底（2026-12-31 用户截图：图标 → 白圆 → 通知背景，多了一层）。
-     * 自适应图标资源不走那层白底；取不到（或该 App 图标不是自适应图标）时仍退回旧的圆形位图。
+     * 为什么 0.10.53 把自适应图标资源交给 setSmallIcon 没用（2026-12-31 晚用户第二次反馈仍见白圆）：
+     * 拆了这台手机的三星 SystemUI（One UI 9）看，实时窗卡片/胶囊的图标位是一个 ImageView，
+     * 背景写死了白色圆盘（展开卡片 nongrayscale_small_icon_outline_circle、胶囊 ongoing_card_icon_bg），
+     * 而且 NotificationIconManager 对「彩色小图标」一律垫这层白底（notification_icon_circle + 白填充色）。
+     * 只有「应用图标模式」（系统设置「在通知中显示应用图标」= 开）才不垫白底，但那个模式画的是
+     * 「通知所属 App」的图标 —— OneX 转发的通知所属 App 是 OneX 自己，开了以后所有卡片都变成 OneX 的图标，
+     * 不是源 App 的图标，所以不能走那条路。
+     *
+     * 三星还给「单色小图标（grayscale）」走另一条主题化路径：圆底用应用主色着色（notification_icon_circle 染色），
+     * 上面直接是白色剪影 —— 和它自家原生通知的图标样式一致（不是白圆）。所以这里优先取 App 自适应图标里的
+     * 单色层（Android 13+ 的 monochrome layer），没有就把它前景层的轮廓压成白色剪影；都取不到才退回旧的圆形位图。
      * 进度条的追踪圆点仍用 iconOf()，不受影响。
      */
     private fun smallIconOf(pkg: String): Icon? {
         synchronized(smallIconCache) {
             if (smallIconCache.containsKey(pkg)) return smallIconCache[pkg]
         }
-        val resourceIcon = runCatching {
-            val ai = packageManager.getApplicationInfo(pkg, 0)
-            val d = packageManager.getApplicationIcon(ai)
-            if (ai.icon != 0 && d is AdaptiveIconDrawable) Icon.createWithResource(pkg, ai.icon) else null
-        }.getOrNull()
-        val result = resourceIcon ?: iconOf(pkg)
+        val mono = monoGlyphIconOf(pkg)
+        val result = mono ?: iconOf(pkg)
         synchronized(smallIconCache) {
             // 和 iconCache 同一边界：长期运行不该随见过的包无限涨
             if (smallIconCache.size >= ICON_CACHE_MAX && !smallIconCache.containsKey(pkg)) smallIconCache.clear()
             smallIconCache[pkg] = result
         }
         return result
+    }
+
+    /** 取 App 的单色剪影：优先自适应图标的 monochrome 层，其次前景层轮廓（压成白色）；取不到返回 null */
+    private fun monoGlyphIconOf(pkg: String): Icon? = runCatching {
+        if (Build.VERSION.SDK_INT < 33) return@runCatching null
+        val d = packageManager.getApplicationIcon(pkg)
+        if (d !is AdaptiveIconDrawable) return@runCatching null
+        val layer = d.monochrome ?: d.foreground
+        if (layer == null) return@runCatching null
+        val bmp = whiteGlyphBitmap(layer) ?: return@runCatching null
+        Icon.createWithBitmap(bmp)
+    }.getOrNull()
+
+    /**
+     * 把一个 Drawable 画成「白色剪影」位图：取非透明像素的包围盒 → 裁掉四周空白 → 等比放进正方形画布中央，
+     * 颜色统一刷成白色（保留 alpha）。这样剪影在通知图标的小方框里不会缩成一粒。
+     */
+    private fun whiteGlyphBitmap(layer: Drawable): Bitmap? {
+        val size = 216
+        val raw = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        layer.setBounds(0, 0, size, size)
+        layer.draw(Canvas(raw))
+        var minX = size; var minY = size; var maxX = -1; var maxY = -1
+        val row = IntArray(size)
+        for (y in 0 until size) {
+            raw.getPixels(row, 0, size, 0, y, size, 1)
+            for (x in 0 until size) {
+                if ((row[x] ushr 24) > 24) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) return null
+        val crop = Bitmap.createBitmap(raw, minX, minY, maxX - minX + 1, maxY - minY + 1)
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+        val side = (size * 0.86f)
+        val scale = side / maxOf(crop.width, crop.height)
+        val dw = crop.width * scale
+        val dh = crop.height * scale
+        val left = (size - dw) / 2f
+        val top = (size - dh) / 2f
+        Canvas(out).drawBitmap(crop, null, RectF(left, top, left + dw, top + dh), paint)
+        return out
     }
 
     /**
@@ -1147,8 +1201,8 @@ class BridgeListener : NotificationListenerService() {
 
         // 只设 smallIcon：胶囊会把它渲染成左侧的应用图标。
         // 之前同时设了 largeIcon，结果左右各出现一个同样的图标。
-        // 0.10.53：小图标改用 App 的启动图标资源（自适应图标），系统直接画在通知背景上，
-        // 不再被 One UI 垫一层白色圆底；取不到时 smallIconOf 自己会退回 iconOf 的圆形位图。
+        // 0.10.54：小图标改用 App 的单色剪影（取自适应图标的 monochrome/前景层），
+        // 走三星的「主题化小图标」路径（不垫白圆底）；取不到时 smallIconOf 退回 iconOf 的圆形位图。
         val appIcon = smallIconOf(pkg)
         builder.setSmallIcon(appIcon ?: Icon.createWithResource(this, android.R.drawable.stat_notify_sync))
         // 0.10.8 实验过同时设 largeIcon（同一圆图）：展开卡片右上角**多出一个圆图标**、
