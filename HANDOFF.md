@@ -22,7 +22,7 @@
 | 仓库 | `github.com/Nervous0910/onex`（public） |
 | 包名 | `com.ljf.onex` |
 | 本地路径 | `C:\Users\ljf97\Documents\deepseek-harness\default-workspace\nowbar-bridge\`（**目录名仍是旧的 nowbar-bridge，没改**） |
-| 当前版本 | `0.10.53` / versionCode `91`（手机已装 0.10.53，只装主用户；通知规则 v33；样本只保留 14 天；清理功能已撤回；三星「在通知中显示应用图标」已关） |
+| 当前版本 | `0.10.55` / versionCode `93`（手机已装 0.10.55，只装主用户；通知规则 v34；样本只保留 14 天；清理功能已撤回；三星「在通知中显示应用图标」已关） |
 | 目标设备 | SM-S9370（Galaxy S25 Edge），**Android 17 / API 37 / One UI 9.0**（90000，2026-12-22 大版本升级；之前是 Android 16 / One UI 8.5）。adb 入口可能显示为 `_adb._tcp 192.168.31.97:5555`，需 `adb connect 192.168.31.97:5555` |
 | 固定下载 | `https://github.com/Nervous0910/onex/releases/latest/download/app-debug.apk` |
 | 更新器 | 手机上装了 **Komi Store**（包名 `zed.rainxch.githubstore`，应用名读回就是 `Komi Store`，1.9.4），跟踪上面的 release；`io.github.liguobao.dshremote` 是 **DSH Remote**，两者别混 |
@@ -118,6 +118,18 @@ uid 去读会 `SecurityException`。而 `refreshFromBoundUri()` 在读不到时*
 那个文档 id 取内容得到空/失败；而旧代码读失败是静默 return，于是表现为「改了规则又被改回去」。
 另外 `takePersistableUriPermission` 是被 `runCatching` 包着的 —— 它失败时 pref 也不会写，所以
 「prefs 里有 rule_uri」只能证明当时成功过，**不能**证明现在还能读。
+
+### 第十一轮样本审计 + 本体优化（0.10.55 / 93，规则 v34，2027-01-01 晚）
+
+完整记录 **`ROUND11_REVIEW.md`**。
+
+- 样本：**27,477 行**（2026-12-18 19:41 → 2027-01-01 20:12，14 天保留期滚动后；解析失败 0），其中 12-30 21:37 之后新增 411 条。v33 复算全量 **1,337** 会转发，新时段 281（Shizuku 全量加速 164、Play 下载 94 等）；新时段拒绝的 112 条逐类看过无漏转。
+- **规则 v34**：`transit.keywords` 把裸词「列车」收窄为「**次列车**」。01-01 13:38 番茄小说推送《序列车队：我能无限升级奇物》——「序**列车**队」里连着「列车」两字，被误判成高铁/航班上岛（近 14 天 transit 唯一一次转发就是它）；收窄后不再命中，真实车次仍由「次列车 / 车次 / 检票口 / 候车」命中。回放 v33 1,337 → v34 **1,336**，逐条 diff 仅此 1 条。`note35` 已记录。
+- **本体（0.10.55）**：`smallIconCache` 单独上限 `SMALL_ICON_CACHE_MAX=64`（0.10.54 起缓存的是 216×216 ARGB 单色剪影位图 ≈182 KB/张，原与 iconCache 共用 200 最坏 ≈36 MB，现最坏 ≈11 MB），满上限仍清空。
+- **0.10.54 补记（2026-12-31 深夜）**：用户第二次反馈「还是有」。查实白圆是三星 One UI 9 实时窗自己画的——胶囊图标位 `ongoing_card_icon_bg` 是纯白 oval、展开卡片左图标 `nongrayscale_small_icon_outline_circle` 是白底圆盘，`NotificationIconManager` 对彩色小图标一律垫这层；只有「在通知中显示应用图标」= 开时不垫底，但那里取的是通知所属包（= OneX）的应用图标，不能用。改为交「单色剪影」小图标：`monoGlyphIconOf(pkg)` 取自适应图标的 `monochrome` 层（没有则取前景层轮廓）→ `whiteGlyphBitmap` 裁空白居中成 216px 白色剪影 → 走三星主题化小图标路径（圆底 = 应用主色 + 白色剪影，无白圆）；非自适应图标退回 `iconOf` 圆形位图。commit `3c584db`，CI 52990920373 成功，release v0.10.54 APK 12,968,069 B / sha256 `dda7b3dc…d8f6`，00:18:05 安装成功。
+- 测试：`_sim_v34.py` **337 PASS**、`_sim_ui.py` **39 PASS**、`_sim_retention.py` **31 PASS**。
+- 发布：**0.10.55 / 93**，commit `b04736c`，CI run **53137211827** 成功；release `v0.10.55`，Actions artifact `18400786597` 分块下载解包 APK **12,968,481 B**，sha256 `b2b7f06df35cfa2586228f35d3fe08d12874900cb0dbbe1316804f64400094c0`（与 release digest 一致）；`pm install -r --user 0` 成功，`lastUpdateTime=2027-01-01 20:22:16`，v34 规则设备 sha256 `b757fc0101f88e3578822190802c55f451d304364b459a788b6c57e93ead87ae` 与仓库一致。
+- 真机（临时规则 v9034 仅放开 shell）：《序列车队…》→ `不转发 · 不是进行中、也不是高价值信息`；12306「G1234次列车 检票口 A12」→ `转发 · 场景：高铁 / 航班`，短文本 `G1234`，槽 nid 5868；AOD 实拍显示 shell 图标为**主题色圆底 + 白色剪影、无白圈**（也证实 0.10.54 生效）。已撤卡（5868）、恢复正式 v34、删临时文件、force-stop shell；删 2 条 shell 合成行后样本 **27,030 行 / 11,316,533 B / sha256 `4d424706…7175`**，0 条 shell、`forwarded_slots=[]`、无活动 OneX 通知、Dozing。截图 `design/screens/0.10.55-capsule.png`。
 
 ### 第十轮小修：通知图标去掉白色圆底（0.10.53 / 91，规则 v33，2026-12-31 晚）
 
