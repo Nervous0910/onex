@@ -1,5 +1,5 @@
 {
-  "version": 33,
+  "version": 34,
   "progressStyle": true,
   "note": "转发规则。改完保存即可生效（App 会自动重新加载这个文件）。forwardKeywords 命中就转发，skipKeywords 命中就不转发；包名优先级高于关键词。",
   "forwardPackages": [],
@@ -240,7 +240,7 @@
         "高铁",
         "动车",
         "值机",
-        "列车",
+        "次列车",
         "发车",
         "正点",
         "站台",
@@ -451,5 +451,6 @@
   "note31": "v32（2026-12-30 晚，第七轮样本审计）：全量 38,078 条，新增 449 条（12-29 01:31→12-30 20:39），v31 复算全量 1,270、新时段 89。① 新场景 battery「设备电量」：仅 com.android.bluetooth，关键词 电量不足/电量过低，短文本抽百分比，30 分钟、click source，排 remote 之后。skipKeywords 去掉泛词「蓝牙」——全样本它只拦了 7 条 Buds2 Pro 低电量提醒（15/5/4/2%），连接噪声仍有 已连接/已断开 兜底；回放仅这 7 条从跳过变为 battery。② skipChannels 加 com.samsung.android.swsportplugin/Hes_WeRun_Channel：三星健康↔微信运动反复重试刷 21 条（正在同步/无法共享），原本就拒绝，现不再写样本。③ Play 12-29 12:51→13:29 的 74 条下载进度是连续更新，保留；其余聊天/营销/天气/再营销不转。",
   "note32": "0.10.50 本体：record() 早退条件补齐为判定链真正的「不会转发」集合：① title/text 都空（不再要求 bigText/subText 也空，后者本来不参与转发）；② 媒体通知（isMediaNotification，系统原生面板接管）；③ promoted ongoing 源已是实时窗。三者都在 PackageIndex 之后、建 JSON 之前返回，界面 App 列表仍更新。新增实测口径：新时段 449 行里 Spotify 媒体 132 行 / 96,042 B（39.5% 字节）；全量历史中这类 627 媒体行 + 120 promoted 行 + 323 标题正文全空行，合计 1,070 行 / 568,302 B（旧规则已写入的不追溯删除）。",
   "note33": "v33（2026-12-30 晚，第九轮样本审计）：① 新增 notice「重要提醒」场景，仅 Samsung 信息、Play 商店两个包：补上海公积金提取失败、联通可用额度不足、京东金融自动扣款提醒、联通助理遇忙未接、Play Protect 有害应用/设备风险。② skipChannels 加三星浏览器媒体通道 SBROWSER_MEDIA_NOTIFICATION_CHANNEL（浏览器里的歌由系统媒体面板接管，不走 OneX）。",
-  "note34": "0.10.52 本体：RuleEngine 热路径去掉重复转小写。解析规则时预计算 skipKeywordsLower / forwardKeywordsLower / Scene.keywordsLower；matchEnabledScene 每次只把 title+text 和 category 转一次小写，再传给 matchesPrepared 依次试场景。关键词命中仍返回原大小写原文（判定历史显示不变），匹配语义/优先级不变。"
+  "note34": "0.10.52 本体：RuleEngine 热路径去掉重复转小写。解析规则时预计算 skipKeywordsLower / forwardKeywordsLower / Scene.keywordsLower；matchEnabledScene 每次只把 title+text 和 category 转一次小写，再传给 matchesPrepared 依次试场景。关键词命中仍返回原大小写原文（判定历史显示不变），匹配语义/优先级不变。",
+  "note35": "v34（2027-01-01 晚，第十一轮样本审计）：① transit 关键词「列车」收窄为「次列车」。新样本（27,477 条，12-18 19:41 → 01-01 20:12）里番茄小说推送《序列车队：我能无限升级奇物》的标题「序列车队」含子串「列车」，被误判成高铁/航班上岛（近 14 天 transit 唯一一次转发就是它）；收窄后不再命中，真正的车次/列车仍由「次列车 / 车次 / 检票口 / 站台 / 候车」等命中。② 本体：smallIconCache（0.10.54 起的单色剪影 Icon，每张 216×216 ARGB 位图约 182 KB）单独收紧上限为 64（原先跟 iconCache 共用 200），最坏常驻内存从约 36 MB 降到约 11 MB；图标缓存仍按包名长期复用。"
 }

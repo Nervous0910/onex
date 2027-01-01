@@ -473,6 +473,8 @@ class BridgeListener : NotificationListenerService() {
         const val LOG_NAME = "notifications.jsonl"
         const val RECORD_WINDOW_MS = 60_000L
         private const val ICON_CACHE_MAX = 200
+        /** 单色剪影缓存单独上限：每张 216×216 ARGB 约 182 KB，64 张最坏约 11 MB（不再跟 iconCache 共用 200） */
+        private const val SMALL_ICON_CACHE_MAX = 64
         const val TIMEOUT_MS = 30 * 60 * 1000L
         /** B2：自己 cancel 源通知后，等回调 onNotificationRemoved 的最长认领时间 */
         const val SELF_CANCEL_TTL_MS = 10_000L
@@ -846,8 +848,8 @@ class BridgeListener : NotificationListenerService() {
         val mono = monoGlyphIconOf(pkg)
         val result = mono ?: iconOf(pkg)
         synchronized(smallIconCache) {
-            // 和 iconCache 同一边界：长期运行不该随见过的包无限涨
-            if (smallIconCache.size >= ICON_CACHE_MAX && !smallIconCache.containsKey(pkg)) smallIconCache.clear()
+            // 单色剪影位图比普通图标大约一倍（216px），单独收紧上限，长期运行不该随见过的包无限涨
+            if (smallIconCache.size >= SMALL_ICON_CACHE_MAX && !smallIconCache.containsKey(pkg)) smallIconCache.clear()
             smallIconCache[pkg] = result
         }
         return result
